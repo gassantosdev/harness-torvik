@@ -40,6 +40,12 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
 
+O `protect` só acrescenta: os bloqueios do harness valem mesmo com ele vazio.
+
+- `paths`: pasta ou arquivo, sem `*`. O agente pode ler, mas não alterar, criar nem apagar. O loop confere depois de cada sessão e para se algo mudou.
+- `commands`: proibidos para o agente em qualquer posição da linha. `prisma migrate reset` bloqueia também `npx prisma migrate reset --force`. É uma comparação de texto: evita engano, não quem queira contornar.
+- `blankEnv`: nomes de variáveis que chegam vazias ao `setup`, ao agente e às checagens. Não vale para ferramenta que faz o `.env` substituir o ambiente.
+
 Regras de leitura:
 
 - Obrigatórios: `version`, `projectId`, `preset` (`nestjs` ou `nextjs`) e `checks`, que pode ser uma lista vazia. Os outros usam os valores do exemplo; `architecture`, `setup` e `protect` começam vazios.

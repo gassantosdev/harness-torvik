@@ -24,6 +24,9 @@ case $FAKE_MODE in
   upgrade) set_deps '.dependencies.next = "^16.5.3"' ;;
   wrong-upgrade) set_deps '.dependencies.next = "^17.0.0"' ;;
   remove) set_deps 'del(.dependencies.next)' && sed -i d app.ts ;;
+  protected) echo x >>infra/main.tf ;;
+  prisma-migration) echo x >>prisma/migrations/1_init/migration.sql ;;
+  blank-env) [[ -n ${DATABASE_URL-unset} || -n $RESEND_API_KEY ]] && touch red.flag ;;
   weaken) jq '.checks = []' torvik.config.json >c.new && mv c.new torvik.config.json ;;
   design) echo x >>.harness/design/README.md ;;
   migration) echo x >>supabase/migrations/1_init.sql ;;

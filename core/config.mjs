@@ -4,6 +4,7 @@
 //   node core/config.mjs env      the RALPH_* variables of the run, NAME=value
 //   node core/config.mjs setup    one command per line
 //   node core/config.mjs checks   three lines per check: name, when and command
+//   node core/config.mjs protect  the protect group, as JSON in one line
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,13 +98,14 @@ const LISTINGS = {
   env: (config) =>
     Object.entries(toEnvironment(config)).map(([name, value]) => `${name}=${value}`),
   setup: ({ setup }) => setup,
+  protect: ({ protect }) => [JSON.stringify(protect)],
   checks: ({ checks }) => checks.flatMap(({ name, when, run }) => [name, when ?? 'always', run]),
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const list = LISTINGS[process.argv[2]];
-    if (!list) throw new Error('uso: config.mjs <env|setup|checks>');
+    if (!list) throw new Error('uso: config.mjs <env|setup|checks|protect>');
     for (const line of list(loadConfig())) console.log(line);
   } catch (error) {
     console.error(error.message);
