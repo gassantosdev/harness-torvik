@@ -91,6 +91,12 @@ case $FAKE_MODE in
   design) echo x >>.harness/design/README.md ;;
   migration) echo x >>supabase/migrations/1_init.sql ;;
   next-dev) echo x >>AGENTS.md ;;
+  # The first phase of an empty project: the commands exist from now on.
+  scaffold)
+    [[ -f package.json ]] ||
+      echo '{"scripts":{"lint":"true","test":"test ! -f red.flag","build":"test ! -f build.flag","test:e2e":"true"}}' >package.json
+    ;;
+  scaffold-red) echo '{"scripts":{"lint":"true","test":"false"}}' >package.json ;;
   add-unused) set_deps '.dependencies.lodash = "^4.0.0"' ;;
   web) mkdir -p web && echo x >web/page.txt ;;
   web-lib) jq '.dependencies.lodash = "^4"' web/package.json >w.new && mv w.new web/package.json ;;

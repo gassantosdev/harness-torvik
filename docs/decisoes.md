@@ -173,6 +173,19 @@ Decidido em 30/12/2026, na etapa 4.
 - Aprovar é escrever `**Status:** aprovada` no topo do documento de fases. Vale também para um documento rodado sozinho.
 - O documento em execução fica congelado: a mudança é desfeita, com aviso e cópia. A mudança nas outras especificações vale para as próximas e, quando estão no Git, vai em commit próprio.
 
+## D18. Init, arquitetura e refinamento
+
+Decidido em 30/12/2026, na etapa 5.
+
+- `vik init` grava só no fim. O modo rápido não pergunta o que detectou, e o resumo mostra tudo antes de gravar. Notificação entra na etapa 6.
+- **Só npm.** Com pnpm, yarn ou bun, o init recusa: o controle de dependências só entende o npm.
+- **Arquitetura:** um nome da lista ou um documento `.md` do projeto. A regra é a mesma para o agente e o revisor. Sem escolha, vale o que o código já faz: o preset `nestjs` deixou de exigir use case, que virou uma das opções.
+- **Dados pessoais:** `personalData: true` acrescenta as regras da LGPD aos dois.
+- **Pasta vazia:** a primeira linha do roadmap é `base`, que passa pela aprovação como as outras. As checagens descobertas nela já conferem essa fase e entram na configuração no mesmo commit.
+- **`vik refine`** abre o Claude Code com as instruções e os modelos da instalação. Nenhum projeto guarda cópia, então não há cópia para desatualizar.
+- **Skills:** o loop só enxerga as do projeto. O init lista as do usuário que combinam, mas não copia.
+- "Teste novo em toda fase" não virou pergunta: a exceção continua sendo por fase, com `Exceção aprovada`.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -182,5 +195,5 @@ Decidido em 30/12/2026, na etapa 4.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D17, configuração e tabelas.
-Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 4 também. Próxima: etapa 5.
+Aprovado: decisões D1 a D18, configuração e tabelas.
+Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 5 também. Próxima: etapa 6.

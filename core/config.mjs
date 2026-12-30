@@ -15,8 +15,9 @@ import { findErrors } from './config-schema.mjs';
 export const CONFIG_FILE = 'torvik.config.json';
 const VERSION = 1;
 
-const DEFAULTS = {
+export const DEFAULTS = {
   architecture: null,
+  personalData: false,
   tasks: { source: 'files', roadmap: 'docs/specs/roadmap.md' },
   git: { base: 'main', branch: 'feat/{feature}', openPr: false, visible: true },
   setup: [],
@@ -43,6 +44,12 @@ function findVersionError({ version }) {
   return null;
 }
 
+/** Every problem of a configuration, one text each. */
+export function readErrors(value) {
+  const versionError = isObject(value) ? findVersionError(value) : null;
+  return versionError ? [versionError] : findErrors(value);
+}
+
 /** The configuration with the defaults filled in. Throws with every problem. */
 export function parseConfig(text) {
   let value;
@@ -51,8 +58,7 @@ export function parseConfig(text) {
   } catch (error) {
     throw new Error(`${CONFIG_FILE} não é um JSON válido: ${error.message}`);
   }
-  const versionError = isObject(value) ? findVersionError(value) : null;
-  const errors = versionError ? [versionError] : findErrors(value);
+  const errors = readErrors(value);
   if (errors.length > 0)
     throw new Error(`${CONFIG_FILE} tem erros:\n${errors.map((error) => `  - ${error}`).join('\n')}`);
 
@@ -69,7 +75,7 @@ export function loadConfig(directory = process.cwd()) {
     text = readFileSync(path.join(directory, CONFIG_FILE), 'utf8');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    throw new Error(`falta o ${CONFIG_FILE} em ${directory}.`);
+    throw new Error(`falta o ${CONFIG_FILE} em ${directory}. Crie com \`vik init\`.`);
   }
   return parseConfig(text);
 }
@@ -100,7 +106,7 @@ export function applyConfig() {
 }
 
 // No value has a line break: the schema refuses it.
-const LISTINGS = {
+export const LISTINGS = {
   env: (config) =>
     Object.entries(toEnvironment(config)).map(([name, value]) => `${name}=${value}`),
   setup: ({ setup }) => setup,

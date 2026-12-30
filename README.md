@@ -2,7 +2,7 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em desenvolvimento. As etapas 1 a 4 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 5.
+**Situação:** em desenvolvimento. As etapas 1 a 5 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 6.
 
 ## Instalação
 
@@ -21,11 +21,24 @@ Isso cria os comandos `vik` e `torvik`, que são o mesmo programa. São atalhos 
 
 Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torvik/`.
 
+## Começar num projeto
+
+Funciona com NestJS e Next.js, usando npm. Na pasta do projeto, ou numa pasta vazia:
+
+1. `vik init` detecta o que dá, pergunta o resto e cria o `torvik.config.json`. Numa pasta vazia, a primeira funcionalidade cria a base do projeto.
+2. `vik refine` escreve com você o roadmap e as fases, no Claude Code.
+3. `vik doctor` aponta o que impediria a execução, sem gastar cota.
+4. Commite os arquivos e rode `vik run`.
+
 ## Comandos
 
 | Comando | O que faz |
 |---|---|
 | `vik` | Abre o menu: escolhe o que rodar e confere a configuração |
+| `vik init [--full]` | Configura o projeto: detecta o que dá e pergunta o resto. Com `--full`, pergunta tudo |
+| `vik config` | Mostra a configuração e altera uma resposta por vez |
+| `vik doctor` | Confere se o projeto está pronto para rodar, sem gastar cota |
+| `vik refine [pedido]` | Abre o Claude Code para escrever com você o roadmap e as fases |
 | `vik run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
 | `vik run --restart` | Igual, mas recomeça a fase interrompida em vez de continuar dela |
 | `vik watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
@@ -81,8 +94,8 @@ Quando a cota de 5 horas acaba, a execução espera a renovação e continua soz
 |---|---|
 | `bin/` | O comando `vik` |
 | `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
-| `claude/` | Hooks, permissões, agentes e instruções, carregados de fora do projeto |
-| `presets/` | Regras de cada tipo de projeto, NestJS e Next.js, para o agente e o revisor |
+| `claude/` | Hooks, permissões, agentes, instruções e os modelos do `vik refine`, carregados de fora do projeto |
+| `presets/` | Regras e permissões de NestJS e Next.js, arquiteturas e a base para pasta vazia |
 | `notify/` | Envio do evento |
 | `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
 

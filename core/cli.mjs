@@ -15,6 +15,7 @@ import {
   waitForEnd,
 } from './execution.mjs';
 import { summaryOf } from './progress.mjs';
+import { refine } from './refine.mjs';
 
 const CORE = import.meta.dirname;
 const HARNESS = path.resolve(CORE, '..');
@@ -124,6 +125,14 @@ async function stop() {
 }
 
 const HANDLERS = {
+  init(args) {
+    const unknown = args.find((arg) => arg !== '--full');
+    if (unknown) throw new Error(`Opção desconhecida: ${unknown}`);
+    return runScript('init.mjs', args, findRoot() ?? process.cwd());
+  },
+  config: () => runScript('configure.mjs', [], requireRoot()),
+  doctor: () => runScript('doctor.mjs', [], requireRoot()),
+  refine: (args) => refine(requireRoot(), args.join(' ')),
   run,
   ps,
   stop,

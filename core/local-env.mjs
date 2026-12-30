@@ -11,7 +11,7 @@ import { loadConfig } from './config.mjs';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 /** Files the tools load by themselves on a development machine. */
-const isEnvFile = (name) => /^\.env(\.|$)/.test(name) && !/example|sample|production/.test(name);
+export const isEnvFile = (name) => /^\.env(\.|$)/.test(name) && !/example|sample|production/.test(name);
 
 function isLocalUrl(value) {
   try {

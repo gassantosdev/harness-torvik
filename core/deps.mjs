@@ -137,6 +137,8 @@ export function findUnused(names, sources, scripts = []) {
 }
 
 function listUnused() {
+  // A project that is still empty.
+  if (!existsSync('package.json')) return [];
   const files = execFileSync(
     'git',
     ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...CODE],

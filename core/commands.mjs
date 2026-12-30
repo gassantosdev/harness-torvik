@@ -1,6 +1,10 @@
 // The one list of commands: the menu, `vik help` and the README show it.
 export const COMMANDS = [
   ['vik', 'Abre o menu: escolhe o que rodar e confere a configuração'],
+  ['vik init [--full]', 'Configura o projeto: detecta o que dá e pergunta o resto. Com `--full`, pergunta tudo'],
+  ['vik config', 'Mostra a configuração e altera uma resposta por vez'],
+  ['vik doctor', 'Confere se o projeto está pronto para rodar, sem gastar cota'],
+  ['vik refine [pedido]', 'Abre o Claude Code para escrever com você o roadmap e as fases'],
   ['vik run [arquivo] [--pr]', 'Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel'],
   ['vik run --restart', 'Igual, mas recomeça a fase interrompida em vez de continuar dela'],
   ['vik watch', 'Abre o painel da execução deste projeto. Fora de um projeto, lista todas'],

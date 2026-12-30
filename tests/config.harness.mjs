@@ -19,6 +19,8 @@ const INVALID = [
   ['campo desconhecido', { git: { bse: 'main' } }, 'git.bse: campo desconhecido'],
   ['nome herdado de objeto', { limits: { constructor: 1 } }, 'limits.constructor: campo desconhecido'],
   ['preset desconhecido', { preset: 'django' }, 'preset: use nestjs ou nextjs'],
+  ['arquitetura desconhecida', { architecture: 'mvc' }, 'architecture: use um nome da lista'],
+  ['arquitetura fora do projeto', { architecture: '../a.md' }, 'architecture: use um nome da lista'],
   ['when desconhecido', { checks: [{ name: 'a', run: 'a', when: 'sempre' }] }, 'checks[0].when: use last-phase'],
   ['checagem repetida', { checks: [{ name: 'a', run: 'a' }, { name: 'a', run: 'b' }] }, 'checks[1].name: nome repetido: a'],
   ['checagem com nome reservado', { checks: [{ name: 'revisor', run: 'a' }] }, 'checks[0].name: nome reservado ao harness: revisor'],

@@ -22,12 +22,6 @@
       "Bash(git log:*)",
       "Bash(git rm:*)",
       "Bash(git mv:*)",
-      "WebFetch(domain:nextjs.org)",
-      "WebFetch(domain:react.dev)",
-      "WebFetch(domain:tailwindcss.com)",
-      "WebFetch(domain:www.sanity.io)",
-      "WebFetch(domain:authjs.dev)",
-      "WebFetch(domain:motion.dev)",
       "WebFetch(domain:vitest.dev)"
     ],
     "deny": [

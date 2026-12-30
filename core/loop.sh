@@ -53,6 +53,7 @@ DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
 ISOLATION_TOOL=$HARNESS/core/isolation.mjs
+DETECT_TOOL=$HARNESS/core/detect.mjs
 LOCAL_ENV_TOOL=$HARNESS/core/local-env.mjs
 NOTIFY_CMD=${RALPH_NOTIFY_CMD-$HARNESS/notify/webhook.sh}
 # Errors that would hit every feature of a roadmap: quota, budget, install.
@@ -493,7 +494,35 @@ mkdir -p .ralph
 resume_work
 sync_dependencies
 run_setup
-((${#CHECKS[@]} > 0)) || log "aviso: nenhuma checagem configurada. Só o revisor confere as fases."
+# The branch may bring its own configuration: the first phase of a project that
+# started empty writes the checks there.
+config=$(node "$CONFIG_TOOL" all) || fatal "a configuração do projeto não pôde ser usada."
+mapfile -t CHECKS < <(jq -r '.checks[]' <<<"$config")
+# A project that starts empty has no commands yet: the first phase creates them.
+IS_EMPTY_PROJECT=0
+if ((${#CHECKS[@]} == 0)); then
+  if git cat-file -e HEAD:package.json 2>/dev/null; then
+    log "aviso: nenhuma checagem configurada. Só o revisor confere as fases."
+  else
+    IS_EMPTY_PROJECT=1
+  fi
+fi
+
+find_new_checks() {
+  local found
+  ((IS_EMPTY_PROJECT)) || return 0
+  found=$(node "$DETECT_TOOL" checks) || die "não consegui ler o package.json criado."
+  CHECKS=()
+  [[ -z $found ]] || mapfile -t CHECKS <<<"$found"
+}
+
+# After the last guard: the file is part of the harness.
+adopt_checks() {
+  ((IS_EMPTY_PROJECT && ${#CHECKS[@]} > 0)) || return 0
+  node "$DETECT_TOOL" adopt || die "não consegui gravar as checagens do projeto."
+  IS_EMPTY_PROJECT=0
+  log "Checagens do projeto gravadas no torvik.config.json."
+}
 # Forgetting it would drop the end-to-end tests in silence.
 if jq -e '.scripts["test:e2e"]' package.json >/dev/null 2>&1 &&
   ! grep -qE '^e2e$|test:e2e' < <(printf '%s\n' ${CHECKS[@]+"${CHECKS[@]}"}); then
@@ -841,6 +870,7 @@ $unconfirmed"
 # commit_phase <phase>
 commit_phase() {
   local n=$1 recorded=0
+  adopt_checks
   # Versioned documents go in the commit of the phase; written after it, they
   # would leave changes behind and stop the next feature.
   if has_versioned_documents; then
@@ -911,6 +941,7 @@ run_phase() {
       check_guards
     fi
 
+    find_new_checks
     if [[ $step == checks ]]; then
       log "Fase $n: conferindo."
       if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md"; then

@@ -22,7 +22,7 @@ const PROJECTS = {
       'app.ts': "import '@nestjs/common';\n",
       'prisma/migrations/1_init/migration.sql': 'select 1;\n',
     },
-    own: /Regra de negócio fica em use case/,
+    own: /Regra de negócio nunca fica no controller/,
     review: /há regra de negócio no controller/,
     foreign: /Next\.js|mobile first|\.harness\/design/,
   },
@@ -73,6 +73,45 @@ describe('presets', () => {
         },
       );
     });
+});
+
+describe('arquitetura e permissões', () => {
+  const read = (changes, look) => {
+    const config = JSON.stringify({ version: 1, projectId: 'teste', preset: 'nestjs', checks: [], ...changes });
+    withRepository({ ...phases(), 'docs/arq.md': 'x\n', 'torvik.config.json': config }, (repository) => {
+      const { code, output } = repository.loop();
+      assert.equal(code, 0, output);
+      const args = repository.agentArgs();
+      const valueOf = (flag) => args[args.indexOf(flag) + 1];
+      look(valueOf('-p'), JSON.parse(valueOf('--agents'))['torvik-reviewer'].prompt, JSON.parse(valueOf('--settings')).permissions.allow);
+    });
+  };
+  it('as regras escolhidas chegam ao agente e ao revisor', () =>
+    read({ architecture: 'ports-and-adapters', personalData: true }, (prompt, reviewer) => {
+      for (const text of [prompt, reviewer]) {
+        assert.match(text, /O domínio não importa framework/);
+        assert.match(text, /LGPD/);
+      }
+      assert.match(reviewer, /Reprove também o código novo que foge destas regras/);
+    }));
+  it('um documento do projeto também serve', () =>
+    read({ architecture: 'docs/arq.md' }, (prompt, reviewer) => {
+      for (const text of [prompt, reviewer]) assert.match(text, /leia `docs\/arq\.md`/);
+    }));
+  it('sem escolha, só valem as do tipo do projeto', () =>
+    read({}, (prompt, reviewer) => {
+      for (const text of [prompt, reviewer]) assert.doesNotMatch(text, /Arquitetura:|LGPD|foge destas/);
+    }));
+  it('cada tipo libera os seus comandos e sites', () => {
+    read({}, (_, __, allow) => {
+      assert.ok(allow.includes('Bash(npx prisma validate)') && allow.includes('Bash(npm test:*)'));
+      assert.ok(!allow.includes('WebFetch(domain:nextjs.org)'));
+    });
+    read({ preset: 'nextjs' }, (_, __, allow) => {
+      assert.ok(allow.includes('WebFetch(domain:nextjs.org)'));
+      assert.ok(!allow.some((rule) => rule.includes('prisma')));
+    });
+  });
 });
 
 describe('libs sem uso', () => {

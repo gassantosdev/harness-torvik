@@ -12,6 +12,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
   "projectId": "3f9c1e7a",
   "preset": "nestjs",
   "architecture": "ports-and-adapters",
+  "personalData": false,
   "tasks": { "source": "files", "roadmap": "docs/specs/roadmap.md" },
   "git": { "base": "main", "branch": "feat/{feature}", "openPr": false, "visible": true },
   "setup": ["docker compose up -d --wait db"],
@@ -32,7 +33,9 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 |---|---|
 | `version` | Formato do arquivo, para conversão futura |
 | `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar. Cada projeto precisa do seu |
-| `preset`, `architecture` | Padrões e regras que valem para o agente e o revisor |
+| `preset` | `nestjs` ou `nextjs`: regras, comandos e sites liberados para o agente |
+| `architecture` | Regras que o agente segue e o revisor cobra: `use-cases`, `ports-and-adapters` e `nest-modules` (NestJS), `feature-folders` e `layers` (Next.js), ou um documento `.md` do projeto. Sem ela, vale o que o código já faz |
+| `personalData` | `true` acrescenta as regras de dados pessoais |
 | `git.branch` | Nome da branch de cada funcionalidade; `{feature}` é o nome do documento de fases. Não troque com uma funcionalidade em andamento: a branch antiga não seria encontrada |
 | `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
 | `setup` | Comandos que rodam antes do loop, na ordem. Num roadmap, rodam a cada funcionalidade: precisam poder repetir. Se um falhar ou alterar arquivos do projeto, o loop para |
@@ -75,19 +78,19 @@ Regras de leitura:
 
 ## Perguntas do init
 
-Modo rápido: tipo do projeto, arquitetura, checagens, tarefas e notificação. O completo inclui as demais.
+`vik init` faz as do modo rápido: tipo do projeto, arquitetura, dados pessoais, checagens, preparação (se houver Docker Compose) e roadmap. `vik init --full` faz todas, e `vik config` altera uma por vez. As de notificação entram na etapa 6.
 
 | Tema | Perguntas |
 |---|---|
-| Projeto | Tipo? Arquitetura? Quais skills sugeridas instalar? |
-| Tarefas | Onde ficam? Na primeira versão, só arquivos |
+| Projeto | Tipo? Arquitetura? |
+| Tarefas | Onde fica o roadmap? |
 | Git | Branch base? Formato da branch? Abre PR? O harness aparece no Git? |
-| Qualidade | Quais checagens? Teste novo em toda fase? E2E quando? |
+| Qualidade | Quais checagens? |
 | Execução | Modelos? Tentativas? Tempo e custo máximos? |
 | Falha | Tempo da contagem? Quanto esperar pela cota? |
 | Ambiente | O que subir antes? Quais variáveis apontam para produção? |
 | Proteção | Quais pastas e comandos são proibidos? |
-| Dados | Há dados pessoais? Quais regras aplicar? |
+| Dados | Há dados pessoais? |
 | Notificação | Qual plataforma, qual destinatário e quais eventos? |
 
 | Plataforma | O init pede | Fica no n8n |

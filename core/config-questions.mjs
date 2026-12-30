@@ -1,0 +1,176 @@
+// The questions about torvik.config.json. `vik init` asks them in order and
+// `vik config` changes one at a time.
+import { architecturesOf, isArchitecture } from './architectures.mjs';
+import { DEFAULTS, readErrors } from './config.mjs';
+import { isYes, isYesNo } from './terminal.mjs';
+
+const NONE = '-';
+const PRESETS = [
+  ['nestjs', 'NestJS'],
+  ['nextjs', 'Next.js'],
+];
+
+/** The value at ['git', 'base'], or undefined. */
+export const valueAt = (config, where) => where.reduce((value, name) => value?.[name], config);
+
+/** A copy with one value changed. The rest stays as it was, in the same order. */
+export function withValue(config, [name, ...rest], value) {
+  return { ...config, [name]: rest.length > 0 ? withValue(config[name] ?? {}, rest, value) : value };
+}
+
+/** The errors that the change itself brings: an old one must not block another answer. */
+function errorsAfter(config, where, value) {
+  const before = readErrors(config);
+  return readErrors(withValue(config, where, value)).filter((error) => !before.includes(error));
+}
+
+const describeCheck = ({ name, run, when, paths }) =>
+  `${name}: ${run}${when ? ' (só na última fase)' : ''}${paths ? ` (se mudar ${paths.join(', ')})` : ''}`;
+
+function show(value) {
+  if (value === true) return 'sim';
+  if (value === false) return 'não';
+  if (value === null || value === undefined) return '—';
+  if (!Array.isArray(value)) return String(value);
+  if (value.length === 0) return '—';
+  return value.map((item) => (typeof item === 'string' ? item : item.name)).join(', ');
+}
+
+// Each kind asks and returns the value to write.
+const KINDS = {
+  async text({ ask, label, current, parse = (answer) => answer, check }) {
+    const answer = await ask(label, String(current ?? ''), (text) => check(parse(text)));
+    return parse(answer);
+  },
+  /** `-` clears it. */
+  async optional({ ask, label, current, parse = (answer) => answer, check }) {
+    const read = (text) => ([NONE, ''].includes(text) ? null : parse(text));
+    return read(await ask(`${label} (${NONE} para nenhum)`, String(current ?? NONE), (text) => check(read(text))));
+  },
+  async yesNo({ ask, label, current }) {
+    return isYes(await ask(`${label} (s/n)`, current ? 's' : 'n', isYesNo));
+  },
+  async choice({ ask, label, current, options, check, other }) {
+    console.log(`\n${label}`);
+    options.forEach(([, text], index) => console.log(`  ${index + 1}) ${text}`));
+    if (other) console.log(`  ${other}`);
+    const position = options.findIndex(([value]) => value === current);
+    const read = (text) => (/^\d+$/.test(text) ? options[text - 1]?.[0] : text);
+    const answer = await ask('Escolha', position < 0 ? (current ?? '') : String(position + 1), (text) => {
+      const value = read(text);
+      if (value === undefined || value === '') return `Responda de 1 a ${options.length}.`;
+      return check(value);
+    });
+    return read(answer);
+  },
+  /** Commands may have commas: one per line. */
+  async lines({ ask, label, current, check }) {
+    console.log(`\n${label}`);
+    current.forEach((line) => console.log(`  ${line}`));
+    if (current.length > 0 && isYes(await ask('Manter estes? (s/n)', 's', isYesNo))) return current;
+    const lines = [];
+    for (;;) {
+      const line = await ask('Um por linha, vazio termina', '', (text) => text === '' || check([...lines, text]));
+      if (line === '') return lines;
+      lines.push(line);
+    }
+  },
+  async checks({ ask, label, current, detected, check }) {
+    const names = current.map(({ name }) => name);
+    const known = [...current, ...detected.filter(({ name }) => !names.includes(name))];
+    console.log(`\n${label}`);
+    known.forEach((item, index) => console.log(`  ${index + 1}) ${describeCheck(item)}`));
+    let chosen = [];
+    if (known.length > 0) {
+      const usual = current.length > 0 ? current : detected;
+      const numbers = usual.map((item) => known.indexOf(item) + 1).join(',');
+      const answer = await ask(`Números das que devem rodar (${NONE} para nenhuma)`, numbers, (text) => {
+        const list = text.split(',').map(Number);
+        return text === NONE || list.every((number) => known[number - 1]) || 'Separe por vírgula, como 1,2.';
+      });
+      chosen = answer === NONE ? [] : known.filter((_, index) => answer.split(',').map(Number).includes(index + 1));
+    }
+    const read = (text) => {
+      const [, name, run] = text.match(/^([^:]+):\s+(.+)$/) ?? [];
+      return { name: name?.trim(), run };
+    };
+    for (;;) {
+      const answer = await ask('Outra checagem, como "tipos: npx tsc --noEmit" (vazio termina)', '', (text) => {
+        if (text === '') return true;
+        return read(text).run ? check([...chosen, read(text)]) : 'Use nome, dois-pontos, espaço e o comando.';
+      });
+      if (answer === '') return chosen;
+      chosen.push(read(answer));
+    }
+  },
+};
+
+const isLocalOnly = (config) => valueAt(config, ['git', 'visible']) === false;
+
+/** `suggest` receives what was detected and the answers so far. Quick ones are always asked. */
+export const QUESTIONS = [
+  { where: ['preset'], name: 'Tipo do projeto', label: 'Qual é o tipo do projeto?', kind: 'choice', isQuick: true, options: () => PRESETS, suggest: ({ preset }) => preset },
+  {
+    where: ['architecture'],
+    name: 'Arquitetura',
+    label: 'Qual arquitetura o agente deve seguir?',
+    kind: 'choice',
+    isQuick: true,
+    options: ({ preset }) => [[null, 'Nenhuma em especial: segue o que o código já faz'], ...architecturesOf(preset).map(([name, text]) => [name, text])],
+    other: 'ou o caminho de um documento .md do projeto que a descreve',
+  },
+  { where: ['personalData'], name: 'Dados pessoais', label: 'O projeto trata dados pessoais?', kind: 'yesNo', isQuick: true },
+  { where: ['checks'], name: 'Checagens', label: 'Quais comandos conferem cada fase?', kind: 'checks', isQuick: true, suggest: ({ checks }) => checks },
+  { where: ['setup'], name: 'Preparação', label: 'O que precisa rodar antes, como subir o banco local?', kind: 'lines', isQuick: ({ setup }) => setup.length > 0, suggest: ({ setup }) => setup },
+  { where: ['git', 'visible'], name: 'Harness no Git', label: 'Os arquivos do harness podem ir para o Git?', kind: 'yesNo' },
+  {
+    where: ['tasks', 'roadmap'],
+    name: 'Roadmap',
+    label: 'Caminho do roadmap',
+    kind: 'text',
+    isQuick: true,
+    suggest: (_, config) => (isLocalOnly(config) ? '.harness/specs/roadmap.md' : undefined),
+  },
+  { where: ['git', 'base'], name: 'Branch base', label: 'Branch base', kind: 'text', suggest: ({ base }) => base },
+  { where: ['git', 'branch'], name: 'Formato da branch', label: 'Formato da branch de cada funcionalidade', kind: 'text' },
+  { where: ['git', 'openPr'], name: 'Abrir PR', label: 'Fazer push e abrir PR no fim?', kind: 'yesNo' },
+  { where: ['models', 'implement'], name: 'Modelo que implementa', label: 'Modelo que implementa', kind: 'text' },
+  { where: ['models', 'review'], name: 'Modelo que revisa', label: 'Modelo que revisa', kind: 'text' },
+  { where: ['limits', 'attempts'], name: 'Tentativas por fase', label: 'Tentativas por fase', kind: 'text', parse: Number },
+  { where: ['limits', 'timeout'], name: 'Limite de cada sessão', label: 'Limite de cada sessão (ex.: 30m, 1h)', kind: 'text' },
+  { where: ['limits', 'maxCostUsd'], name: 'Teto de custo (US$)', label: 'Teto de custo de cada execução, em US$', kind: 'optional', parse: Number },
+  { where: ['onFailure', 'countdown'], name: 'Contagem na falha', label: 'Quanto esperar sua resposta quando uma fase falha', kind: 'text' },
+  { where: ['onFailure', 'maxFailedInRow'], name: 'Falhas seguidas', label: 'Quantas funcionalidades seguidas podem falhar', kind: 'text', parse: Number },
+  { where: ['onQuota', 'maxWait'], name: 'Espera pela cota', label: 'Espera máxima pela renovação da cota', kind: 'text' },
+  { where: ['protect', 'localEnv'], name: 'Variáveis locais', label: 'Variáveis que só podem apontar para esta máquina, como DATABASE_URL', kind: 'lines', suggest: ({ databaseVariables }) => databaseVariables },
+  { where: ['protect', 'blankEnv'], name: 'Variáveis escondidas', label: 'Variáveis que o agente deve receber vazias, como chaves de produção', kind: 'lines' },
+  { where: ['protect', 'paths'], name: 'Pastas proibidas', label: 'Pastas ou arquivos que o agente não pode alterar', kind: 'lines' },
+  { where: ['protect', 'commands'], name: 'Comandos proibidos', label: 'Comandos que o agente não pode rodar', kind: 'lines' },
+];
+
+const currentOf = ({ where }, config) => valueAt(config, where) ?? valueAt(DEFAULTS, where);
+
+export const isAsked = ({ isQuick = false }, detected, isFull) =>
+  isFull || (typeof isQuick === 'function' ? isQuick(detected) : isQuick);
+
+/** What was found in the project, when the user has not answered yet. */
+export const suggestionOf = ({ suggest }, detected, config) => suggest?.(detected, config);
+
+export const showValue = (question, config) => show(currentOf(question, config));
+
+/** Asks one question and returns the configuration with the answer. */
+export async function askQuestion(ask, question, config, detected, suggestion) {
+  const { where, kind, options, ...rest } = question;
+  const isList = ['lines', 'checks'].includes(kind);
+  const current = valueAt(config, where) ?? suggestion ?? currentOf(question, config) ?? (isList ? [] : null);
+  const check = (value) => errorsAfter(config, where, value)[0] ?? true;
+  const value = await KINDS[kind]({
+    ...rest,
+    ask,
+    current,
+    check,
+    detected: detected.checks,
+    options: options?.(config),
+  });
+  return withValue(config, where, value);
+}
