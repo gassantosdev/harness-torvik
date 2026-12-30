@@ -8,7 +8,7 @@ import { database, transaction } from './database.mjs';
 import { lastActivity } from './progress.mjs';
 
 const RUN_COLUMNS = `SELECT runs.id, runs.pid, runs.pid_start, runs.document, runs.started_at, runs.ended_at,
-    runs.status, runs.message, runs.max_attempts, runs.project_id, projects.root
+    runs.status, runs.message, runs.max_attempts, runs.waiting_until, runs.project_id, projects.root
   FROM runs JOIN projects ON projects.id = runs.project_id`;
 
 /** When the process started, or null if it ended. */
@@ -40,6 +40,7 @@ const describe = (row) => ({
   status: row.status,
   message: row.message,
   maxAttempts: row.max_attempts,
+  waitingUntil: row.waiting_until,
   isRunning: row.ended_at === null && row.pid_start !== null && startOf(row.pid) === row.pid_start,
 });
 
@@ -77,7 +78,7 @@ function close(db, runId, status, message, now = Date.now()) {
     `UPDATE features SET status = 'failed'
      WHERE status = 'running' AND project_id = (SELECT project_id FROM runs WHERE id = ?)`,
   ).run(runId);
-  db.prepare('UPDATE runs SET status = ?, message = ?, ended_at = ? WHERE id = ? AND ended_at IS NULL').run(
+  db.prepare('UPDATE runs SET status = ?, message = ?, ended_at = ?, waiting_until = NULL WHERE id = ? AND ended_at IS NULL').run(
     status,
     message,
     now,
@@ -132,6 +133,16 @@ export function claimRun(root, document, pid) {
       .run(projectId, document, pid, startOf(pid), Date.now());
     return Number(lastInsertRowid);
   });
+}
+
+/** For the panel: the wait for the quota goes on even if this is not recorded. */
+export function setWaiting(runId, until) {
+  try {
+    const db = database();
+    transaction(db, () => db.prepare('UPDATE runs SET waiting_until = ? WHERE id = ?').run(until, runId));
+  } catch (error) {
+    console.log(`aviso: o banco não registrou a espera: ${error.message}`);
+  }
 }
 
 /** The command claims the run and then hands it to the process it started. */

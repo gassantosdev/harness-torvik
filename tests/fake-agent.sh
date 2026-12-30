@@ -1,9 +1,29 @@
 #!/usr/bin/env bash
 # Stands in for `claude` in the harness tests, so they spend no quota.
 # FAKE_MODE picks the behaviour; each implementation run is counted in FAKE_RUNS.
+
+# limited <seconds until the renewal> [window]: the events of a real session without quota.
+limited() {
+  local reset=$(($(date +%s) + $1)) window=${2:-five_hour}
+  jq -cn --argjson reset "$reset" --arg window "$window" '{type: "rate_limit_event", rate_limit_info:
+    {status: "rejected", resetsAt: $reset, rateLimitType: $window, unifiedWindows: {($window): {utilization: 1, resetsAt: $reset, status: "rejected"}}}}'
+  echo '{"type":"result","is_error":true,"api_error_status":429,"result":"You have hit your limit"}'
+  exit 1
+}
+
+# The minimal call that confirms the quota: the first FAKE_NO_QUOTA ones fail.
+if [[ " $* " == *" --safe-mode "* ]]; then
+  echo "$*" >>"$FAKE_RUNS.probes"
+  (($(wc -l <"$FAKE_RUNS.probes") > ${FAKE_NO_QUOTA:-0})) || limited "${FAKE_RESET:-1}" "${FAKE_WINDOW:-five_hour}"
+  echo '{"type":"result","is_error":false,"result":"ok"}'
+  exit 0
+fi
 if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
   printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.review-checks"
   echo review >>"$FAKE_RUNS.reviews"
+  if [[ $FAKE_MODE == review-limit && $(wc -l <"$FAKE_RUNS.reviews") == 1 ]]; then
+    limited "${FAKE_RESET:-1}" "${FAKE_WINDOW:-five_hour}"
+  fi
   if [[ $FAKE_MODE == review-quota ]]; then
     echo '{"is_error":true,"result":"usage limit reached"}'
     exit 1
@@ -65,6 +85,17 @@ case $FAKE_MODE in
     if [[ -n $SUPABASE_URL$SUPABASE_SERVICE_ROLE_KEY$RESEND_API_KEY$NEXT_PUBLIC_POSTHOG_KEY || -z ${SUPABASE_URL+set} ]]; then
       touch red.flag
     fi
+    ;;
+  limit)
+    if (($(wc -l <"$FAKE_RUNS") == 1)); then
+      echo x >novo.txt
+      limited "${FAKE_RESET:-1}" "${FAKE_WINDOW:-five_hour}"
+    fi
+    ;;
+  # The session works, and leaves the window almost full.
+  near-limit)
+    jq -cn --argjson reset "$(($(date +%s) + FAKE_RESET))" '{type: "rate_limit_event", rate_limit_info:
+      {status: "allowed_warning", rateLimitType: "five_hour", unifiedWindows: {five_hour: {utilization: 0.96, resetsAt: $reset, status: "allowed_warning"}}}}'
     ;;
   # Creates, changes and deletes before the session is cut.
   half-quota)

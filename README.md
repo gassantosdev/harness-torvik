@@ -2,7 +2,7 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em desenvolvimento. As etapas 1 e 2 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 3.
+**Situação:** em desenvolvimento. As etapas 1 a 3 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 4.
 
 ## Instalação
 
@@ -41,7 +41,11 @@ Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma 
 
 ### Retomada
 
-Se a execução parar por falha, cota, `vik stop` ou computador desligado, rode `vik run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `vik run --restart`.
+Se a execução parar por falha, limite semanal, `vik stop` ou computador desligado, rode `vik run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `vik run --restart`.
+
+### Cota
+
+Quando a cota de 5 horas acaba, a execução espera a renovação e continua sozinha da etapa interrompida. O painel mostra a hora da volta, e `vik stop` funciona durante a espera. No limite semanal, ela salva tudo, avisa a data e encerra. A espera máxima e o uso que antecipa a pausa ficam em `onQuota`, no `torvik.config.json`.
 
 ## Repositório
 

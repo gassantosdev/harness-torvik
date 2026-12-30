@@ -88,6 +88,7 @@ export function createRepository(files) {
         RALPH_NOTIFY_CMD: '',
         FAKE_RUNS: runs,
         FAKE_MODE: 'pass',
+        RALPH_QUOTA_RETRY: '1',
         ...dataEnv,
         ...env,
       },
@@ -98,7 +99,7 @@ export function createRepository(files) {
   return {
     dir,
     /** The environment of the commands, for a process the test starts itself. */
-    env: () => ({ ...cleanEnv(), RALPH_AGENT_CMD: FAKE_AGENT, RALPH_NOTIFY_CMD: '', FAKE_RUNS: runs, FAKE_MODE: 'pass', ...dataEnv }),
+    env: () => ({ ...cleanEnv(), RALPH_AGENT_CMD: FAKE_AGENT, RALPH_NOTIFY_CMD: '', FAKE_RUNS: runs, FAKE_MODE: 'pass', RALPH_QUOTA_RETRY: '1', ...dataEnv }),
     /** `vik`, from a folder of the project. */
     vik: (args, env = {}, folder = '.') =>
       execute(process.execPath, [path.join(ROOT, 'bin/torvik.mjs'), ...args], env, undefined, folder),
@@ -112,6 +113,8 @@ export function createRepository(files) {
       existsSync(runs) ? readFileSync(runs, 'utf8').trim().split('\n').length : 0,
     reviews: () =>
       existsSync(`${runs}.reviews`) ? readFileSync(`${runs}.reviews`, 'utf8').trim().split('\n').length : 0,
+    /** Arguments of each call that only confirms the quota. */
+    probes: () => (existsSync(`${runs}.probes`) ? readFileSync(`${runs}.probes`, 'utf8').trim().split('\n') : []),
     /** Arguments of the last implementation run. */
     agentArgs: () => readFileSync(`${runs}.args`, 'utf8').split('\0'),
     /** Checks sent to the Stop hook: `checks` or `review-checks`. */

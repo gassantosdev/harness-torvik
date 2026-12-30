@@ -46,6 +46,7 @@ ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
 HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
+QUOTA_TOOL=$HARNESS/core/quota.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
@@ -559,8 +560,11 @@ wait_if_paused() {
   event pause --arg status resumed '{status: $status}'
 }
 
-# run_agent <output> <role> <attempt> <prompt> [extra claude arguments...]
-run_agent() {
+# What run_session returns when the quota ended.
+NO_QUOTA=9
+
+# run_session <output> <role> <attempt> <prompt> [extra claude arguments...]
+run_session() {
   local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks='' history outcome=pass
   local -a budget=()
   shift 4
@@ -599,13 +603,53 @@ run_agent() {
   jq -cR 'fromjson? | select(.type? == "result")' "$stream" | tail -n 1 >"$out"
   [[ -s $out ]] || tail -n 1 "$stream" >"$out"
   if ((status != 0)) || [[ $(jq -r '.is_error // false' "$out" 2>/dev/null) != false ]]; then outcome=fail; fi
+  [[ $(node "$QUOTA_TOOL" after "$stream") != quota ]] || outcome=stopped
   record_session "$out" "$role" "$attempt" "$(($(date +%s) - started))" "$outcome" "$stream"
   ((status != 124)) || die "a execução passou do limite de $TIMEOUT."
+  [[ $outcome != stopped ]] || return "$NO_QUOTA"
   if [[ $outcome == fail ]]; then
     local message
     message=$(jq -r '.result // empty' "$out" 2>/dev/null)
-    fatal "o agente encerrou com erro (cota, API ou limite): ${message:-$(tail -n 5 "$out.err")}"
+    fatal "o agente encerrou com erro (API ou limite): ${message:-$(tail -n 5 "$out.err")}"
   fi
+}
+
+# wait_quota <quota.mjs arguments...>: in the background, so that the trap runs.
+wait_quota() {
+  local status
+  node "$QUOTA_TOOL" "$@" > >(while IFS= read -r line; do log "$line"; done) 2>"$RUN_DIR/cota.err" &
+  AGENT_PID=$!
+  wait "$AGENT_PID"
+  status=$?
+  AGENT_PID=''
+  return "$status"
+}
+
+# The same arguments. Without quota it waits and runs the same step again: it is
+# neither an attempt nor a failure.
+run_agent() {
+  local out=$1 role=$2 attempt=$3 prompt=$4 stream model=$MODEL cuts=0 code
+  shift 4
+  stream=${out%.json}.stream.jsonl
+  [[ $role != review ]] || model=$REVIEW_MODEL
+  while :; do
+    wait_quota before || log "aviso: não consegui conferir o uso da cota."
+    code=0
+    run_session "$out" "$role" "$attempt" "$prompt" "$@" || code=$?
+    ((code == NO_QUOTA)) || return 0
+    # The wait is long: the computer may be turned off.
+    save_work
+    wait_quota recover "$stream" "$model" || fatal "$(cat "$RUN_DIR/cota.err")"
+    cuts=$((cuts + 1))
+    mv "$stream" "${stream%.stream.jsonl}.sem-cota-$cuts.jsonl"
+    if [[ $role == implement && $cuts == 1 ]]; then
+      prompt+="
+
+A sessão anterior desta fase foi cortada por falta de cota. O trabalho dela continua nos arquivos: confira o que já existe antes de escrever."
+    fi
+    wait_if_paused
+    log "Fase $PHASE_N, tentativa $attempt: continuando a etapa interrompida."
+  done
 }
 
 is_last_phase() {
