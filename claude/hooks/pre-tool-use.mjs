@@ -19,11 +19,21 @@ const HARNESS_PATHS = [
   '.ralph/',
   'CLAUDE.md',
   'AGENTS.md',
+  'torvik.config.json',
 ];
 
 function block(reason) {
   process.stderr.write(`Bloqueado pelo harness: ${reason}\n`);
   process.exit(2);
+}
+
+/** What torvik.config.json adds to the rules below, as read when the loop started. */
+function readProtection() {
+  const { paths = [], commands = [] } = JSON.parse(process.env.RALPH_PROTECT || '{}');
+  return {
+    paths: paths.map((entry) => path.normalize(entry).replace(/\/+$/, '')),
+    commands: commands.map((entry) => entry.trim().split(/\s+/)),
+  };
 }
 
 function isSecretFile(filePath) {
@@ -41,7 +51,10 @@ function isProtectedPath(relativePath) {
   );
 }
 
-function checkFile(toolName, filePath) {
+const isInside = (relativePath, entry) =>
+  entry === '.' || relativePath === entry || relativePath.startsWith(`${entry}/`);
+
+function checkFile(toolName, filePath, protection) {
   if (!filePath) return;
   if (isSecretFile(filePath)) block('o arquivo .env não pode ser lido nem alterado.');
   if (!IS_LOOP) return;
@@ -52,6 +65,8 @@ function checkFile(toolName, filePath) {
   if (isWrite && isProtectedPath(relativePath)) {
     block('no loop, o harness e o documento de fases não podem ser alterados.');
   }
+  const entry = isWrite && protection.paths.find((item) => isInside(relativePath, item));
+  if (entry) block(`${entry} é protegido pela configuração do projeto.`);
 }
 
 function currentBranch() {
@@ -144,7 +159,34 @@ function checkUninstall(segment) {
   if (unapproved.length > 0) block(`remoção não aprovada na fase: ${unapproved.join(', ')}.`);
 }
 
-function checkCommand(command) {
+/** `npx prisma@6` and `node_modules/.bin/prisma` are both `prisma`. */
+const programName = (word) => path.basename(word).replace(/(?<=.)@.*$/, '');
+
+/** The words may come after others, as in `sudo` or `bash -c`. */
+function checkProtectedCommands(segment, commands) {
+  const words = segment.replace(/["'`()]/g, ' ').trim().split(/\s+/);
+  const isAt = (start, entry) =>
+    entry.every((word, index) => {
+      const found = words[start + index];
+      return found === word || (index === 0 && found && programName(found) === word);
+    });
+  const entry = commands.find((item) => words.some((_, start) => isAt(start, item)));
+  if (entry) block(`"${entry.join(' ')}" é proibido pela configuração do projeto.`);
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function checkProtectedWrites(segment, paths) {
+  const root = escapeRegExp(`${PROJECT_DIR}/`);
+  const entry = paths.find((item) =>
+    new RegExp(
+      `(>|\\b(tee|mv|cp|rm|chmod|sed\\s+-i)\\b).*?(?<=[\\s'"=>])(\\./|${root})?${escapeRegExp(item)}(?=$|[\\s/'"])`,
+    ).test(segment),
+  );
+  if (entry) block(`${entry} é protegido pela configuração do projeto.`);
+}
+
+function checkCommand(command, protection) {
   // Commit messages may mention blocked words without running them.
   const text = command.replace(/(\s(?:-m|--message)[\s=]+)("[^"]*"|'[^']*')/g, '$1MSG');
 
@@ -180,9 +222,11 @@ function checkCommand(command) {
     if (IS_LOOP) {
       if (/\bsudo\b/.test(segment)) block('sudo não é permitido no loop.');
       if (/\bgh\s+pr\s+create\b/.test(segment)) block('no loop, o PR é aberto pelo Torvik.');
-      if (/(>|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bchmod\b).*(\.claude\/|\.harness\/|\.ralph\/|CLAUDE\.md|AGENTS\.md)/.test(segment)) {
+      if (/(>|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bchmod\b).*(\.claude\/|\.harness\/|\.ralph\/|CLAUDE\.md|AGENTS\.md|torvik\.config\.json)/.test(segment)) {
         block('no loop, o harness não pode ser alterado.');
       }
+      checkProtectedCommands(segment, protection.commands);
+      checkProtectedWrites(segment, protection.paths);
       checkInstall(segment);
       checkUninstall(segment);
     }
@@ -191,8 +235,9 @@ function checkCommand(command) {
 
 try {
   const { tool_name: toolName, tool_input: input = {} } = JSON.parse(readFileSync(0, 'utf8'));
-  if (toolName === 'Bash') checkCommand(input.command ?? '');
-  else checkFile(toolName, input.file_path ?? input.notebook_path ?? input.path);
+  const protection = readProtection();
+  if (toolName === 'Bash') checkCommand(input.command ?? '', protection);
+  else checkFile(toolName, input.file_path ?? input.notebook_path ?? input.path, protection);
 } catch (error) {
   // Fail closed: a broken check must not let the call through.
   block(`falha ao analisar a chamada (${error.message}).`);

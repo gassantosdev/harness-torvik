@@ -70,6 +70,17 @@ const projectPath = scalar(
   'informe um caminho relativo, dentro do projeto',
 );
 
+// A pattern or a compound command would never match, and protect nothing.
+const protectedPath = (value) => {
+  const errors = projectPath(value);
+  if (errors.length > 0 || !value.includes('*')) return errors;
+  return [['', 'informe a pasta ou o arquivo, sem *']];
+};
+const plainCommand = matching(
+  /^(?=.*\S)[^\n;&|<>()"'`]+$/,
+  'informe um comando simples, sem aspas, ;, &, |, < ou >',
+);
+
 const checkRule = shape({ name: line, run: line, when: oneOf('last-phase') }, ['when']);
 
 /** The names of the checks the loop does by itself. */
@@ -120,8 +131,8 @@ const FIELDS = {
     ),
   }),
   protect: shape({
-    paths: listOf(projectPath),
-    commands: listOf(line),
+    paths: listOf(protectedPath),
+    commands: listOf(plainCommand),
     blankEnv: listOf(matching(/^[A-Za-z_]\w*$/, 'informe o nome de uma variável')),
   }),
 };

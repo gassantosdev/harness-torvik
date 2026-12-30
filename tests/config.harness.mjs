@@ -30,6 +30,8 @@ const INVALID = [
   ['roadmap fora do projeto', { tasks: { roadmap: '../roadmap.md' } }, 'tasks.roadmap: informe um caminho relativo'],
   ['modelo que parece opção', { models: { review: '--x' } }, 'models.review: informe um valor sem espaços'],
   ['variável com valor', { protect: { blankEnv: ['A=1'] } }, 'protect.blankEnv[0]: informe o nome de uma variável'],
+  ['caminho protegido com *', { protect: { paths: ['infra/**'] } }, 'protect.paths[0]: informe a pasta ou o arquivo, sem *'],
+  ['comando proibido composto', { protect: { commands: ['a && b'] } }, 'protect.commands[0]: informe um comando simples'],
   ['sem versão', { version: undefined }, 'version: campo obrigatório ausente'],
   ['versão de outro tipo', { version: '1' }, 'version: esperado um número inteiro'],
   ['versão mais nova', { version: 2 }, 'Atualize o Torvik'],

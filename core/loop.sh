@@ -177,6 +177,10 @@ MAX_COST=$RALPH_MAX_COST
 mapfile -t SETUP < <(node "$CONFIG_TOOL" setup)
 # Three items per check: name, when (always or last-phase) and command.
 mapfile -t CHECKS < <(node "$CONFIG_TOOL" checks)
+# Read once: the hooks and the guards use this copy, not the file.
+PROTECT=$(node "$CONFIG_TOOL" protect) || fatal "não consegui ler as proteções do projeto."
+mapfile -t PROTECTED_PATHS < <(jq -r '.paths[]' <<<"$PROTECT")
+mapfile -t BLANK_ENV < <(jq -r '.blankEnv[]' <<<"$PROTECT")
 
 # Headless mode silently ignores an invalid settings file, hooks included.
 for file in .claude/settings.json .claude/settings.local.json; do
@@ -299,6 +303,11 @@ log "Branch: $branch."
 export SUPABASE_URL='' SUPABASE_SERVICE_ROLE_KEY='' RESEND_API_KEY='' \
   NEXT_PUBLIC_POSTHOG_KEY='' SANITY_REVALIDATE_SECRET='' SANITY_AUTH_TOKEN='' \
   NEXT_TELEMETRY_DISABLED=1
+# The project adds to that list; it cannot take from it.
+for name in ${BLANK_ENV[@]+"${BLANK_ENV[@]}"}; do export "$name="; done
+for path in ${PROTECTED_PATHS[@]+"${PROTECTED_PATHS[@]}"}; do
+  [[ -e $path ]] || log "aviso: o caminho protegido $path não existe."
+done
 
 # Branches of an upgrade have different locks: node_modules must follow the one
 # checked out, or the checks would run on the versions of another branch.
@@ -373,12 +382,21 @@ harness_hash() {
   } | sha256sum
 }
 
+# Also sees what the hook cannot: a script that writes there, or ignored files.
+protected_hash() {
+  local path
+  for path in ${PROTECTED_PATHS[@]+"${PROTECTED_PATHS[@]}"}; do
+    find "./$path" \( -type f -o -type l \) -print0 2>/dev/null
+  done | sort -z | xargs -0 -r sha256sum 2>/dev/null | sha256sum
+}
+
 check_guards() {
   local violations
   [[ $(harness_hash) == "$HARNESS_HASH" ]] || die "o harness ou o documento de fases foi alterado."
+  [[ $(protected_hash) == "$PROTECTED_HASH" ]] || die "um caminho protegido foi alterado (protect.paths)."
   violations=$(node "$DEPS_TOOL" check "$RUN_DIR/deps-before.txt" "$DEPS" "$REMOVABLE") ||
     die "dependências: ${violations:-não consegui ler o package.json}."
-  if git status --porcelain --untracked-files=no -- supabase/migrations | grep -qE '^.?[MDR]'; then
+  if git status --porcelain --untracked-files=no -- supabase/migrations prisma/migrations | grep -qE '^.?[MDR]'; then
     die "uma migration existente foi alterada. Crie uma nova."
   fi
 }
@@ -422,7 +440,7 @@ run_agent() {
   event stream --argjson n "$PHASE_N" --arg role "$role" --arg file "$stream" '{n: $n, role: $role, file: $file}'
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
-  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} \
+  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT \
     ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
     timeout "$TIMEOUT" "$AGENT_CMD" -p "$prompt" \
     --output-format stream-json --verbose \
@@ -528,6 +546,7 @@ run_phase() {
 
   node "$DEPS_TOOL" snapshot package.json >"$RUN_DIR/deps-before.txt" || die "não consegui ler o package.json."
   HARNESS_HASH=$(harness_hash)
+  PROTECTED_HASH=$(protected_hash)
 
   for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
     wait_if_paused
@@ -624,7 +643,7 @@ describe_branch() {
 
   new_deps=$(comm -13 <(git show "$BASE_BRANCH:package.json" 2>/dev/null | node "$DEPS_TOOL" snapshot | sort) \
     <(node "$DEPS_TOOL" snapshot package.json | sort))
-  migrations=$(git diff --name-only --diff-filter=A "$BASE_BRANCH...HEAD" -- supabase/migrations | awk -F/ '{print $3}' | sort -u)
+  migrations=$(git diff --name-only --diff-filter=A "$BASE_BRANCH...HEAD" -- supabase/migrations prisma/migrations | awk -F/ '{print $3}' | sort -u)
   variables=$(git diff "$BASE_BRANCH...HEAD" -- .env.example | sed -nE 's/^\+([A-Z][A-Z0-9_]*)=.*/\1/p')
 
   {
