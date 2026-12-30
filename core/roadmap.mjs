@@ -20,7 +20,8 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { applyConfig } from './config.mjs';
+import { applyConfig, loadConfig } from './config.mjs';
+import { isolate } from './isolation.mjs';
 
 const LOOP = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -163,7 +164,7 @@ function isSquashed(branch, base) {
 
 /** Where a feature stands, from Git. The roadmap only decides without a branch. */
 export function inspect(row, base) {
-  const branch = `feat/${slugOf(row.doc)}`;
+  const branch = process.env.RALPH_BRANCH_FORMAT.replaceAll('{feature}', () => slugOf(row.doc));
   const inBase = committedPhases(base, row.doc);
   const merged = { state: 'merged', branch, done: row.phases.length };
   if (row.phases.every(inBase)) return merged;
@@ -242,6 +243,7 @@ function createState(roadmap, rows, base) {
 
 function runRoadmap(roadmap, extraArgs) {
   const base = process.env.RALPH_BASE_BRANCH;
+  isolate(loadConfig());
   if (git('status', '--porcelain').trim() !== '') {
     throw new Error(
       'há mudanças não commitadas. Commite, guarde ou descarte antes.',

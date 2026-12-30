@@ -74,6 +74,7 @@ export function toEnvironment(config, env = process.env) {
   const fromFile = {
     RALPH_ROADMAP: config.tasks.roadmap,
     RALPH_BASE_BRANCH: config.git.base,
+    RALPH_BRANCH_FORMAT: config.git.branch,
     RALPH_OPEN_PR: config.git.openPr ? '1' : '0',
     RALPH_MODEL: config.models.implement,
     RALPH_REVIEW_MODEL: config.models.review,

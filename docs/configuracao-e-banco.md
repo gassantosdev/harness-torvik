@@ -33,7 +33,8 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `version` | Formato do arquivo, para conversão futura |
 | `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar |
 | `preset`, `architecture` | Padrões e regras que valem para o agente e o revisor |
-| `git.visible` | `false` mantém o harness fora do Git, como no `portfolio` |
+| `git.branch` | Nome da branch de cada funcionalidade; `{feature}` é o nome do documento de fases. Não troque com uma funcionalidade em andamento: a branch antiga não seria encontrada |
+| `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
 | `setup` | Comandos que rodam antes do loop, na ordem. Num roadmap, rodam a cada funcionalidade: precisam poder repetir. Se um falhar ou alterar arquivos do projeto, o loop para |
 | `checks` | Checagens, na ordem. Com `"when": "last-phase"`, só na última fase ou na fase que citar o comando. O agente recebe permissão para rodar cada uma. Só roda o que está na lista: se o projeto tem `test:e2e` fora dela, o loop avisa |
 | `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
