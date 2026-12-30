@@ -12,13 +12,17 @@ import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const ROADMAP = '.harness/specs/roadmap.md';
-/** The smallest configuration, with the roadmap where the tests keep it. */
+/** A small configuration, with the roadmap where the tests keep it. */
 export const CONFIG = {
   version: 1,
   projectId: 'teste',
   preset: 'nextjs',
   tasks: { roadmap: ROADMAP },
-  checks: [],
+  checks: [
+    { name: 'lint', run: 'npm run lint' },
+    { name: 'testes', run: 'npm test' },
+    { name: 'build', run: 'npm run build' },
+  ],
 };
 const FAKE_AGENT = path.join(ROOT, 'tests/fake-agent.sh');
 

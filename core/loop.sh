@@ -174,6 +174,9 @@ BASE_BRANCH=$RALPH_BASE_BRANCH
 ROADMAP=$RALPH_ROADMAP
 MAX_COST=$RALPH_MAX_COST
 [[ $RALPH_OPEN_PR != 1 ]] || OPEN_PR=1
+mapfile -t SETUP < <(node "$CONFIG_TOOL" setup)
+# Three items per check: name, when (always or last-phase) and command.
+mapfile -t CHECKS < <(node "$CONFIG_TOOL" checks)
 
 # Headless mode silently ignores an invalid settings file, hooks included.
 for file in .claude/settings.json .claude/settings.local.json; do
@@ -314,8 +317,34 @@ sync_dependencies() {
     fatal "o npm ci falhou. Veja .ralph/npm-ci.log."
   mark_installed
 }
+
+# A command of the configuration. It never reads the terminal, and does not
+# inherit the options of this script.
+run_command() {
+  bash -o pipefail -c "$1" </dev/null
+}
+
+# What the project needs before the first phase, such as a local database.
+run_setup() {
+  local command
+  : >.ralph/setup.log
+  for command in ${SETUP[@]+"${SETUP[@]}"}; do
+    log "Preparando o ambiente: $command"
+    run_command "$command" >>.ralph/setup.log 2>&1 ||
+      fatal "o setup falhou: $command. Veja .ralph/setup.log."
+  done
+  # A changed file would end up in the commit of the first phase.
+  [[ -z $(git status --porcelain) ]] || fatal "o setup alterou arquivos do projeto. Commite ou ignore esses arquivos."
+}
 mkdir -p .ralph
 sync_dependencies
+run_setup
+((${#CHECKS[@]} > 0)) || log "aviso: nenhuma checagem configurada. Só o revisor confere as fases."
+# Forgetting it would drop the end-to-end tests in silence.
+if jq -e '.scripts["test:e2e"]' package.json >/dev/null 2>&1 &&
+  ! grep -qE '^e2e$|test:e2e' < <(printf '%s\n' ${CHECKS[@]+"${CHECKS[@]}"}); then
+  log "aviso: o projeto tem test:e2e, mas ele não está em checks e não vai rodar."
+fi
 
 RUN_DIR=.ralph/$(date +%Y%m%d-%H%M%S)-$$
 mkdir -p "$RUN_DIR"
@@ -337,7 +366,7 @@ listed_deps() {
 harness_hash() {
   {
     {
-      find .claude .harness "$HARNESS"/{core,claude,notify} -type f 2>/dev/null
+      find .claude .harness torvik.config.json "$HARNESS"/{core,claude,notify} -type f 2>/dev/null
       printf '%s\n' "$DOC"
       [[ ! -f $ROADMAP ]] || printf '%s\n' "$ROADMAP"
     } | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
@@ -419,10 +448,6 @@ run_agent() {
   fi
 }
 
-has_e2e() {
-  jq -e '.scripts["test:e2e"]' package.json >/dev/null 2>&1
-}
-
 is_last_phase() {
   [[ $1 == "${PHASES[-1]}" ]]
 }
@@ -441,35 +466,37 @@ record_delivery() {
 }
 
 run_checks() {
-  local phase=$1 report=$2 failed=0
+  local phase=$1 report=$2 failed=0 i command
   : >"$report"
   wait_if_paused
-  # check <panel name> <command...>
+  # check <panel name> <command shown> <command...>
   check() {
-    local name=$1 output
-    shift
+    local name=$1 shown=$2 output
+    shift 2
     check_event "$phase" "$name" run
     if output=$("$@" 2>&1); then
       check_event "$phase" "$name" pass
     else
       failed=1
       check_event "$phase" "$name" fail
-      printf '### Falhou: %s\n%s\n' "$*" "$(tail -n "$FEEDBACK_LINES" <<<"$output")" >>"$report"
+      printf '### Falhou: %s\n%s\n' "$shown" "$(tail -n "$FEEDBACK_LINES" <<<"$output")" >>"$report"
     fi
   }
   # A manual edit of package.json leaves the lock behind, and an upgrade may
   # leave a peer out of range: both only show up on the deploy.
   if [[ -f package-lock.json && -n $(git status --porcelain -- package.json package-lock.json) ]]; then
-    check dependencias check_dependencies
+    check dependencias 'npm ls e npm ci --dry-run' check_dependencies
   fi
-  check libs-sem-uso node "$DEPS_TOOL" unused
-  check lint npm run lint
-  check testes npm test
-  check build npm run build
-  if phase_section "$phase" | grep -q 'npm run test:e2e' || { is_last_phase "$phase" && has_e2e; }; then
-    check e2e npm run test:e2e
-    ! is_last_phase "$phase" || E2E_DONE=1
-  fi
+  check libs-sem-uso 'libs sem uso' node "$DEPS_TOOL" unused
+  for ((i = 0; i < ${#CHECKS[@]}; i += 3)); do
+    command=${CHECKS[i + 2]}
+    # A phase may ask for a check of the last one by citing its command.
+    if [[ ${CHECKS[i + 1]} == always ]] || is_last_phase "$phase" ||
+      grep -qF -- "$command" <<<"$(phase_section "$phase")"; then
+      check "${CHECKS[i]}" "$command" run_command "$command"
+    fi
+  done
+  ! is_last_phase "$phase" || LAST_CHECKS_DONE=1
   return "$failed"
 }
 
@@ -668,7 +695,7 @@ if [[ -t 1 && ${RALPH_NO_PANEL:-} != 1 ]]; then
 fi
 
 log "Para parar: Ctrl+C."
-E2E_DONE=0
+LAST_CHECKS_DONE=0
 for n in "${PHASES[@]}"; do
   if phase_done "$n"; then
     log "Fase $n: já commitada, pulando."
@@ -678,9 +705,14 @@ for n in "${PHASES[@]}"; do
   run_phase "$n"
 done
 
-if ((E2E_DONE == 0)) && has_e2e; then
-  log "Testes de ponta a ponta."
-  npm run test:e2e >"$RUN_DIR/e2e.log" 2>&1 || die "o test:e2e falhou no fim. Nenhum PR foi aberto."
+# The last phase came from an earlier run: its checks run again on the final code.
+if ((LAST_CHECKS_DONE == 0)); then
+  for ((i = 0; i < ${#CHECKS[@]}; i += 3)); do
+    [[ ${CHECKS[i + 1]} == last-phase ]] || continue
+    log "Checagem final: ${CHECKS[i]}."
+    run_command "${CHECKS[i + 2]}" >>"$RUN_DIR/checagens-finais.log" 2>&1 ||
+      die "a checagem ${CHECKS[i]} falhou no fim. Nenhum PR foi aberto."
+  done
 fi
 
 PHASE_N=''

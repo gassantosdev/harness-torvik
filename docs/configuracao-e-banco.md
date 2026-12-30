@@ -34,8 +34,8 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar |
 | `preset`, `architecture` | Padrões e regras que valem para o agente e o revisor |
 | `git.visible` | `false` mantém o harness fora do Git, como no `portfolio` |
-| `setup` | O que roda antes do loop |
-| `checks` | Checagens, na ordem. `when` limita quando rodam |
+| `setup` | Comandos que rodam antes do loop, na ordem. Num roadmap, rodam a cada funcionalidade: precisam poder repetir. Se um falhar ou alterar arquivos do projeto, o loop para |
+| `checks` | Checagens, na ordem. Com `"when": "last-phase"`, só na última fase ou na fase que citar o comando. O agente recebe permissão para rodar cada uma. Só roda o que está na lista: se o projeto tem `test:e2e` fora dela, o loop avisa |
 | `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
