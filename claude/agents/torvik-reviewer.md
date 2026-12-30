@@ -1,6 +1,6 @@
 ---
 name: torvik-reviewer
-description: Revisa a entrega de uma fase comparando o diff com os critérios do documento de fases, o pedido original e o design. Use depois que lint, testes e build passarem.
+description: Revisa a entrega de uma fase comparando o diff com os critérios do documento de fases, o pedido original e o design. Use depois que as checagens passarem.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---

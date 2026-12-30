@@ -72,14 +72,19 @@ const projectPath = scalar(
 
 const checkRule = shape({ name: line, run: line, when: oneOf('last-phase') }, ['when']);
 
+/** The names of the checks the loop does by itself. */
+const RESERVED_CHECKS = ['dependencias', 'libs-sem-uso', 'revisor'];
+
 /** Checks appear by name in the panel and in the reports. */
 function checksRule(value) {
   const errors = listOf(checkRule)(value);
   if (errors.length > 0) return errors;
   const names = value.map(({ name }) => name);
-  return names.flatMap((name, index) =>
-    names.indexOf(name) < index ? [[`[${index}].name`, `nome repetido: ${name}`]] : [],
-  );
+  return names.flatMap((name, index) => {
+    if (RESERVED_CHECKS.includes(name))
+      return [[`[${index}].name`, `nome reservado ao harness: ${name}`]];
+    return names.indexOf(name) < index ? [[`[${index}].name`, `nome repetido: ${name}`]] : [];
+  });
 }
 
 const REQUIRED = ['version', 'projectId', 'preset', 'checks'];

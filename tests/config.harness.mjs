@@ -21,6 +21,7 @@ const INVALID = [
   ['preset desconhecido', { preset: 'django' }, 'preset: use nestjs ou nextjs'],
   ['when desconhecido', { checks: [{ name: 'a', run: 'a', when: 'sempre' }] }, 'checks[0].when: use last-phase'],
   ['checagem repetida', { checks: [{ name: 'a', run: 'a' }, { name: 'a', run: 'b' }] }, 'checks[1].name: nome repetido: a'],
+  ['checagem com nome reservado', { checks: [{ name: 'revisor', run: 'a' }] }, 'checks[0].name: nome reservado ao harness: revisor'],
   ['duração inválida', { limits: { timeout: '30' } }, 'limits.timeout: use um número seguido de s, m ou h'],
   ['zero tentativas', { limits: { attempts: 0 } }, 'limits.attempts: informe um número inteiro a partir de 1'],
   ['custo zero', { limits: { maxCostUsd: 0 } }, 'limits.maxCostUsd: informe um número maior que zero'],

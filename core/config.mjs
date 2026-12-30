@@ -1,7 +1,9 @@
 // Reads torvik.config.json, in the root of the project.
 //
 // Usage (called by loop.sh only):
-//   node core/config.mjs env   the RALPH_* variables of the run, NAME=value
+//   node core/config.mjs env      the RALPH_* variables of the run, NAME=value
+//   node core/config.mjs setup    one command per line
+//   node core/config.mjs checks   three lines per check: name, when and command
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,11 +92,19 @@ export function applyConfig() {
   Object.assign(process.env, toEnvironment(loadConfig()));
 }
 
+// No value has a line break: the schema refuses it.
+const LISTINGS = {
+  env: (config) =>
+    Object.entries(toEnvironment(config)).map(([name, value]) => `${name}=${value}`),
+  setup: ({ setup }) => setup,
+  checks: ({ checks }) => checks.flatMap(({ name, when, run }) => [name, when ?? 'always', run]),
+};
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv[2] !== 'env') throw new Error('uso: config.mjs env');
-    for (const [name, value] of Object.entries(toEnvironment(loadConfig())))
-      console.log(`${name}=${value}`);
+    const list = LISTINGS[process.argv[2]];
+    if (!list) throw new Error('uso: config.mjs <env|setup|checks>');
+    for (const line of list(loadConfig())) console.log(line);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

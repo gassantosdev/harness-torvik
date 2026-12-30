@@ -35,7 +35,7 @@ const CHECK_TEXTS = {
   testes: 'Rodando os testes',
   dependencias: 'Conferindo as dependências',
   'libs-sem-uso': 'Procurando libs sem uso',
-  build: 'Compilando o site',
+  build: 'Compilando o projeto',
   e2e: 'Rodando os testes de ponta a ponta',
 };
 
@@ -406,7 +406,7 @@ function statusText(run, phase) {
     ([, status]) => status === 'run',
   )?.[0];
   if (running && running !== 'revisor')
-    return `${CHECK_TEXTS[running] ?? running}...`;
+    return `${CHECK_TEXTS[running] ?? `Rodando a checagem ${running}`}...`;
   const [action] = readActivity(run.streams[phase?.n]?.slice(-1)).actions;
   const prefix = running === 'revisor' ? 'Revisor: ' : '';
   return `${prefix}${action ?? 'Aguardando o agente'}...`;

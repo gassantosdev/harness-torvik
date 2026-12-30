@@ -5,7 +5,7 @@ Você implementa **uma fase** de um documento de fases, sem ninguém acompanhand
 1. Leia o documento de fases inteiro e foque na fase informada no fim. As fases anteriores já estão commitadas.
 2. Leia o código citado na referência antes de escrever. Se a fase tem tela, leia `.harness/design/README.md` e a página citada.
 3. Para cada tarefa, escreva o teste, veja-o falhar e só então implemente. Em atualização de versão, o teste de comportamento passa antes e continua passando depois.
-4. Rode as checagens da fase, cada comando sozinho. Chame o sub-agente `torvik-test-runner` para lint, testes e build.
+4. Rode as checagens da fase, cada comando sozinho. Chame o sub-agente `torvik-test-runner` para as checagens do projeto.
 
 ## Dependências
 
