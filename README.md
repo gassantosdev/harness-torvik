@@ -2,11 +2,48 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em desenvolvimento, na etapa 1 do plano. O código veio do `portfolio` e ainda tem partes fixas dele, que passam para a configuração na tarefa 1.4. Não há comando instalado: ele chega na 1.6.
+**Situação:** em desenvolvimento, na etapa 1 do [plano](docs/plano-v1.md).
+
+## Instalação
+
+Na pasta deste repositório:
+
+```bash
+npm link
+```
+
+Isso cria os comandos `vik` e `torvik`, que são o mesmo programa. São atalhos para esta pasta, sem cópia:
+
+- roda o código da branch aberta aqui, em todos os projetos;
+- editar o harness durante uma execução faz o loop parar;
+- mover a pasta quebra o comando;
+- com `nvm`, vale só para a versão atual do Node: repita ao trocar.
+
+Para desfazer: `npm rm -g torvik`.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `vik` | Abre o menu: escolhe o que rodar e confere a configuração |
+| `vik run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
+| `vik watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
+| `vik ps` | Lista o que está rodando em todos os projetos |
+| `vik pause` | Pausa antes da próxima etapa |
+| `vik resume` | Continua uma execução pausada |
+| `vik stop` | Para a execução deste projeto |
+| `vik status [roadmap]` | Mostra a situação de cada funcionalidade do roadmap |
+| `vik test` | Roda os testes do próprio harness, sem gastar cota |
+| `vik help` | Mostra esta lista |
+
+Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma por projeto: fechar o painel ou o terminal não a interrompe, mas desligar o computador ou encerrar o WSL, sim. No painel, `[p]` pausa ou continua, `[s]` para a execução e `[q]` fecha só o painel.
+
+## Repositório
 
 | Pasta | O que tem |
 |---|---|
-| `core/` | Configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
+| `bin/` | O comando `vik` |
+| `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
 | `claude/` | Hooks, permissões, agentes e instruções, carregados de fora do projeto |
 | `presets/` | Regras de cada tipo de projeto, NestJS e Next.js, para o agente e o revisor |
 | `notify/` | Envio do evento |

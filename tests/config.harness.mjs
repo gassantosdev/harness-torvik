@@ -128,7 +128,7 @@ describe('o loop com a configuração', () => {
     }));
   it('o menu mostra os valores do arquivo e recusa um arquivo com erro', () => {
     withRepository(withConfig({ limits: { attempts: 7 }, git: { openPr: true } }), (repository) => {
-      const { output } = repository.menu('.harness/phases.md\ns\n1\nn\n');
+      const { output } = repository.menu('.harness/phases.md\ns\nn\n');
       assert.match(output, /Tentativas por fase +7/);
       assert.match(output, /push e abrir PR no fim +s/);
       assert.ok(output.includes('Nada foi executado'), output);

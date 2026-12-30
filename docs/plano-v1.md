@@ -6,7 +6,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
-| 1 | Núcleo fora do projeto | — | em andamento (1.1 a 1.5 concluídas em 30/12) |
+| 1 | Núcleo fora do projeto | — | em andamento (1.1 a 1.6 concluídas em 30/12) |
 | 2 | Banco e retomada por etapa | 1 | pendente |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
@@ -18,7 +18,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 ```
 harness_torvik/
-├── bin/torvik       comando único
+├── bin/             comando `vik`, ou `torvik`
 ├── core/            loop, roadmap, painel, menu, dependências
 ├── store/           banco: esquema, migrações, acesso
 ├── init/            perguntas, detecção, doctor
@@ -41,7 +41,7 @@ O `torvik` roda um documento de fases num projeto que só tem o `torvik.config.j
 | 1.3 Ler e validar o `torvik.config.json` | Campo faltando, tipo errado ou versão desconhecida param com mensagem clara |
 | 1.4 Trocar por configuração o que é fixo: checagens, pastas de código, `setup`, `blankEnv`, caminhos e comandos, `git.branch` e `git.visible` | O mesmo loop passa com uma configuração `nestjs` e outra `nextjs` |
 | 1.5 Trazer do `sindico-ia` a subida do banco local, a checagem do `web/` e os evals aprovados | Cada opção roda quando configurada e não roda quando ausente |
-| 1.6 Comando `torvik`, instalado na máquina, com `watch`, `status` e `test` | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git |
+| 1.6 Comando `vik` (ou `torvik`), instalado na máquina, com execução em segundo plano, uma por projeto (D12) | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git. Fechar o painel não para a execução |
 | 1.7 Proteger a configuração, a pasta do harness e o banco contra o agente | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |
 
 **Se a 1.1 falhar, o desenho é revisto antes da 1.2.**
@@ -54,7 +54,7 @@ Interromper e rodar de novo continua do mesmo ponto.
 |---|---|
 | 2.1 Criar o banco com migrações versionadas e definir a versão mínima do Node | Banco novo e banco de versão anterior chegam ao mesmo esquema |
 | 2.2 Tentar de novo quando o banco estiver ocupado | Quatro processos gravam ao mesmo tempo sem perder registro |
-| 2.3 Impedir duas execuções no mesmo projeto | A segunda é recusada; a trava de um processo morto é liberada |
+| 2.3 Impedir duas execuções no mesmo projeto: feito na 1.6 com arquivo, passa para o banco | A segunda é recusada; a trava de um processo morto é liberada |
 | 2.4 Gravar plano, tentativas, etapas e custos | O banco reflete uma execução completa, com aprovação e reprovação |
 | 2.5 Salvar o código incompleto num ponto próprio do Git, no lugar do `git stash` | Arquivos novos, alterados e apagados são restaurados; arquivos ignorados, como o `.env`, não entram |
 | 2.6 Retomar da etapa interrompida | Interromper na implementação, nas checagens e na revisão retoma em cada uma; se faltava a revisão, só ela roda |
