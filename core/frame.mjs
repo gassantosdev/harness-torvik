@@ -91,7 +91,8 @@ function progressBar(progress) {
   return `${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)} ${percent}%`;
 }
 
-function statusText({ isPaused, step, attempt }, { action }, log) {
+function statusText({ waitingUntil }, { isPaused, step, attempt, now }, { action }, log) {
+  if (waitingUntil) return `⏳ Sem cota. Continua às ${clockOf(waitingUntil).slice(0, -3)} (faltam ${duration(waitingUntil - now)}).`;
   if (isPaused) return 'Pausado. Aperte [p] para continuar.';
   // Installing libs or running the setup: the log says which.
   if (!attempt) return `Preparando: ${log.split('\n').at(-1).replace(/^\[\w+\] /, '')}`;
@@ -180,9 +181,9 @@ export function drawFrame(execution, progress, log) {
     ...loopLines(execution, progress, tasks),
     '',
   ];
-  const spinnerAt = end || progress.isPaused ? null : lines.length;
+  const spinnerAt = end || progress.isPaused || execution.waitingUntil ? null : lines.length;
   lines.push(
-    end ?? statusText(progress, activity, log),
+    end ?? statusText(execution, progress, activity, log),
     ...section('📜 LOGS'),
     ...progress.attempts
       .slice(-LOG_LINES)

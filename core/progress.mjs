@@ -110,6 +110,7 @@ export function summaryOf(execution) {
   const activity = { implement: 'implementando', check: 'conferindo', review: 'revisando' }[step?.kind];
   let status = activity ?? (attempt?.status === 'running' ? 'entre etapas' : 'preparando');
   if (isPaused) status = 'pausado';
+  if (execution.waitingUntil) status = 'esperando cota';
   return {
     feature: current.name,
     phase: `fase ${phases.indexOf(phase) + 1} de ${phases.length}`,

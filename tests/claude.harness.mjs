@@ -2,7 +2,7 @@
 // rules loaded from outside hold, so run it again when Claude Code changes.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -18,6 +18,13 @@ const hasClaude = spawnSync('claude', ['--version']).status === 0;
 describe('Claude Code real, sem cota', { skip: !hasClaude && 'claude não instalado' }, () => {
   let dir;
   let api;
+  const claudeEnv = (config) => ({
+    RALPH_AGENT_CMD: 'claude',
+    CLAUDE_CONFIG_DIR: path.join(dir, config),
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    ANTHROPIC_API_KEY: 'chave-falsa',
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${readFileSync(path.join(dir, 'port'), 'utf8')}`,
+  });
   before(async () => {
     dir = mkdtempSync(path.join(tmpdir(), 'harness-claude-'));
     api = spawn('node', [
@@ -42,12 +49,8 @@ describe('Claude Code real, sem cota', { skip: !hasClaude && 'claude não instal
     };
     withRepository(files, (repository) => {
       const { code, output } = repository.loop({
-        RALPH_AGENT_CMD: 'claude',
         RALPH_TIMEOUT: '60s',
-        CLAUDE_CONFIG_DIR: path.join(dir, 'config'),
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        ANTHROPIC_API_KEY: 'chave-falsa',
-        ANTHROPIC_BASE_URL: `http://127.0.0.1:${readFileSync(path.join(dir, 'port'), 'utf8')}`,
+        ...claudeEnv('config'),
       });
       assert.equal(code, 0, output);
       assert.equal(repository.commits(), 1);
@@ -65,5 +68,22 @@ describe('Claude Code real, sem cota', { skip: !hasClaude && 'claude não instal
     const [subagentEnv] = lastOf('subagent').results;
     assert.ok(textOf(subagentEnv).includes(HOOK_MESSAGE), textOf(subagentEnv));
     assert.ok(lastOf('reviewer'), 'o torvik-reviewer não foi carregado');
+  });
+
+  it('a chamada mínima da cota funciona, sem ferramentas nem sessão salva', () => {
+    withRepository(phases(), (repository) => {
+      const stream = path.join(repository.dir, 'sessao.jsonl');
+      repository.write('sessao.jsonl', readFileSync(path.join(ROOT, 'tests/fixtures/quota-2026-12-29.jsonl'), 'utf8'));
+      const { status, stdout, stderr } = spawnSync('node', [path.join(ROOT, 'core/quota.mjs'), 'recover', stream, 'sonnet'], {
+        cwd: repository.dir,
+        encoding: 'utf8',
+        timeout: 60_000,
+        env: { ...process.env, ...claudeEnv('config-cota') },
+      });
+      assert.equal(status, 0, stderr);
+      assert.match(stdout, /A cota já está disponível/);
+    });
+    const saved = readdirSync(path.join(dir, 'config-cota'), { recursive: true });
+    assert.deepEqual(saved.filter((file) => file.endsWith('.jsonl')), []);
   });
 });

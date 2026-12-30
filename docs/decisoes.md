@@ -151,6 +151,16 @@ Decidido em 30/12/2026, na etapa 2.
 - Tempo e custo de cada funcionalidade somam todas as execuções.
 - A ação do momento ainda vem dos arquivos do `.ralph/`: a conversa do agente não entra no banco (D13).
 
+## D16. Falta de cota é espera, não falha
+
+Decidido em 30/12/2026, na etapa 3.
+
+- A falta de cota é reconhecida pelos dados do Claude Code (erro 429 ou janela `rejected`), nunca pelo texto da mensagem.
+- Antes de esperar, uma chamada mínima no modelo da etapa confirma. Depois do horário, são até 5 tentativas, uma por minuto.
+- A etapa cortada roda de novo na mesma tentativa. O custo da sessão cortada continua contando.
+- Com 95% de uso, só espera se a renovação da janela de 5 horas estiver a até 30 minutos.
+- No limite semanal, ou se a volta passar de `onQuota.maxWait`, salva tudo, avisa a data e encerra.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -160,5 +170,5 @@ Decidido em 30/12/2026, na etapa 2.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D15, configuração e tabelas.
-Etapa 1 do [plano](plano-v1.md) concluída. Etapa 2 também. Próxima: etapa 3.
+Aprovado: decisões D1 a D16, configuração e tabelas.
+Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 e 3 também. Próxima: etapa 4.

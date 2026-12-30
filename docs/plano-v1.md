@@ -8,7 +8,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 |---|---|---|---|
 | 1 | Núcleo fora do projeto | — | concluída em 30/12 |
 | 2 | Banco e retomada por etapa | 1 | concluída em 30/12 |
-| 3 | Cota | 2 | pendente |
+| 3 | Cota | 2 | concluída em 30/12 |
 | 4 | Falha e menu | 2 | pendente |
 | 5 | Init, config e doctor | 1, 2 | pendente |
 | 6 | Notificações | 2, 5 | pendente |
