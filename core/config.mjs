@@ -27,6 +27,10 @@ const DEFAULTS = {
   protect: { paths: [], appendOnly: [], commands: [], blankEnv: [], localEnv: [] },
 };
 
+const UNITS_MS = { s: 1000, m: 60_000, h: 3_600_000 };
+/** "30m" in milliseconds. */
+export const toMs = (duration) => Number(duration.slice(0, -1)) * UNITS_MS[duration.at(-1)];
+
 const isObject = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 

@@ -29,7 +29,11 @@ describe('código incompleto', () => {
       stop(repository, 'half-quota');
       repository.git('reset', '-q', '--hard');
       repository.git('clean', '-fdq');
-      assert.doesNotMatch(finish(repository, { RALPH_RESTART: '1' }), /Retomando/);
+      const { code, output } = repository.loop({ RALPH_RESTART: '1' });
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /Retomando/);
+      // Out of the project, but not lost.
+      assert.match(refs(repository), /^refs\/torvik\/phases\/1-descartado-\d+$/);
       assert.ok(!has(repository, 'novo.txt'));
     }));
 

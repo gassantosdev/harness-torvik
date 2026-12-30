@@ -1,6 +1,6 @@
 // Starts, pauses and stops executions in the background.
 import { spawn } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -10,6 +10,8 @@ import { claimRun, endRun, findRun, setProcess } from './runs.mjs';
 export { findRun as findExecution, listRunning } from './runs.mjs';
 export const LOG_FILE = '.ralph/execution.log';
 export const PAUSE_FILE = '.ralph/pause';
+/** How the last execution was started, to try again the same way. */
+const OPTIONS_FILE = '.ralph/options.json';
 const CORE = import.meta.dirname;
 const STOP_LIMIT_MS = 30_000;
 const POLL_MS = 200;
@@ -40,12 +42,30 @@ export function startExecution(root, document, { openPr = false, env = {} } = {}
   try {
     mkdirSync(path.join(root, '.ralph'), { recursive: true });
     rmSync(path.join(root, PAUSE_FILE), { force: true });
+    writeFileSync(path.join(root, OPTIONS_FILE), JSON.stringify({ openPr, env }));
     const pid = spawnDetached(root, document, { openPr, env: { ...env, TORVIK_RUN_ID: String(runId) } });
     setProcess(runId, pid);
   } catch (error) {
     endRun(runId, 'failure', error.message);
     throw error;
   }
+}
+
+function lastOptions(root) {
+  const file = path.join(root, OPTIONS_FILE);
+  const { openPr = false, env = {} } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const { RALPH_DECISIONS, RALPH_GUIDANCE, RALPH_RESTART, ...settings } = env;
+  return { openPr, env: settings };
+}
+
+/** Another execution, for one feature that failed and what depends on it. The other failures wait. */
+export function retryExecution({ root, document }, failures, { action, guidance = '', name }) {
+  const { openPr, env } = lastOptions(root);
+  const skipped = failures.filter((failure) => failure.name !== name).map((failure) => [failure.name, { action: 'skip' }]);
+  const choice = isRoadmap(path.join(root, document))
+    ? { RALPH_DECISIONS: JSON.stringify({ ...Object.fromEntries(skipped), [name]: { action, guidance } }) }
+    : { RALPH_GUIDANCE: guidance, RALPH_RESTART: action === 'restart' ? '1' : '' };
+  startExecution(root, document, { openPr, env: { ...env, ...choice } });
 }
 
 /** The same signal as Ctrl+C, to the whole group: the loop saves and ends. */

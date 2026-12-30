@@ -1,0 +1,163 @@
+// Reads a roadmap and finds out, from Git, where each feature stands.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { isApproved, originalOf, slugOf } from './document.mjs';
+
+/** Phases committed by the loop, written by loop.sh. */
+const LEDGER = '.ralph/phases.tsv';
+
+const git = (...args) =>
+  execFileSync('git', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+
+function tryGit(...args) {
+  try {
+    return git(...args);
+  } catch {
+    return null;
+  }
+}
+
+const phasesOf = (text) =>
+  [...text.matchAll(/^## Fase (\d+)/gm)].map(([, n]) => Number(n));
+export const isRow = (line) => /^\|\s*\d+\s*\|/.test(line);
+export const cellsOf = (line) =>
+  line
+    .split('|')
+    .slice(1, -1)
+    .map((cell) => cell.trim());
+
+/** The document path of a row, relative to the repository. */
+export function docOfRow(roadmap, cells) {
+  const link =
+    cells[4].match(/\]\(([^)]+)\)/)?.[1] ?? cells[4].replaceAll('`', '');
+  return path.normalize(path.join(path.dirname(roadmap), link));
+}
+
+export function parseRoadmap(roadmap, text) {
+  return text
+    .split('\n')
+    .filter(isRow)
+    .map(cellsOf)
+    .filter((cells) => cells.length >= 6)
+    .map((cells) => ({
+      number: Number(cells[0]),
+      name: cells[1].replaceAll('`', ''),
+      deps: (cells[3].match(/\d+/g) ?? []).map(Number),
+      doc: docOfRow(roadmap, cells),
+      status: cells[5],
+    }));
+}
+
+export function loadRoadmap(roadmap) {
+  if (!existsSync(roadmap))
+    throw new Error(`roadmap não encontrado: ${roadmap}`);
+  const rows = parseRoadmap(roadmap, readFileSync(roadmap, 'utf8'));
+  if (rows.length === 0) {
+    throw new Error(
+      'o roadmap não tem linhas. Confira o modelo, com a coluna Status.',
+    );
+  }
+  for (const row of rows) {
+    const invalid = row.deps.filter(
+      (dep) => dep >= row.number || !rows.some((r) => r.number === dep),
+    );
+    if (invalid.length > 0) {
+      throw new Error(
+        `a linha ${row.number} depende de ${invalid.join(', ')}, que não vem antes dela.`,
+      );
+    }
+    if (!existsSync(row.doc))
+      throw new Error(`documento não encontrado: ${row.doc}`);
+    // The branch is named after the file: the roadmap must show the same name.
+    if (row.name !== slugOf(row.doc)) {
+      throw new Error(
+        `a linha ${row.number} chama "${row.name}", mas o documento é ${path.basename(row.doc)}. Use o nome no arquivo: fases-${row.name}.md.`,
+      );
+    }
+    row.phases = phasesOf(readFileSync(row.doc, 'utf8'));
+    if (row.phases.length === 0)
+      throw new Error(`o documento não tem fases: ${row.doc}`);
+  }
+  return rows;
+}
+
+const contains = (ref, other) =>
+  tryGit('merge-base', '--is-ancestor', other, ref) !== null;
+
+/**
+ * The parent of a new branch must hold every dependency not merged yet. Null
+ * when no single branch does: the user has to merge first.
+ */
+export function chooseParent(tip, dependencyBranches) {
+  return (
+    [tip, ...dependencyBranches].find((candidate) =>
+      dependencyBranches.every((branch) => contains(candidate, branch)),
+    ) ?? null
+  );
+}
+
+/** Phases of the document committed by the loop and reachable from a ref. */
+export function committedPhases(ref, doc) {
+  const log = tryGit('log', '--format=%at %s', ref, '--') ?? '';
+  const commits = new Set(log.split('\n'));
+  const ledger = existsSync(LEDGER)
+    ? readFileSync(LEDGER, 'utf8')
+        .split('\n')
+        .map((line) => line.split('\t'))
+    : [];
+  return (n) =>
+    ledger.some(
+      ([id, commit]) => id === `${originalOf(doc)}#${n}` && commits.has(commit),
+    );
+}
+
+/** A squash merge rewrites the commits: merging the branch again adds nothing. */
+function isSquashed(branch, base) {
+  const merged = tryGit('merge-tree', '--write-tree', base, branch)?.trim();
+  return Boolean(merged) && merged === tryGit('rev-parse', `${base}^{tree}`)?.trim();
+}
+
+/** Where a feature stands, from Git. The roadmap only decides without a branch. */
+export function inspect(row, base) {
+  const branch = process.env.RALPH_BRANCH_FORMAT.replaceAll('{feature}', () => slugOf(row.doc));
+  const inBase = committedPhases(base, row.doc);
+  const merged = { state: 'merged', branch, done: row.phases.length };
+  if (row.phases.every(inBase)) return merged;
+  if (tryGit('rev-parse', '--verify', '-q', `refs/heads/${branch}`) === null) {
+    // Merged with squash and deleted afterwards.
+    if (row.status.startsWith('entregue')) return merged;
+    return { state: 'pending', branch: null, done: 0 };
+  }
+  const done = row.phases.filter(committedPhases(branch, row.doc)).length;
+  if (done === row.phases.length)
+    return isSquashed(branch, base) ? merged : { state: 'delivered', branch, done };
+  return { state: done > 0 ? 'partial' : 'pending', branch, done };
+}
+
+function describeState(row, info, isFailed) {
+  if (info.state === 'merged') return 'entregue e na base';
+  if (info.state === 'delivered') return `entregue em ${info.branch}`;
+  const progress = `${info.done}/${row.phases.length} fases`;
+  if (isFailed) return `falhou (${progress})`;
+  if (info.state === 'partial') return `parcial (${progress})`;
+  return isApproved(readFileSync(row.doc, 'utf8')) ? 'pendente' : 'aguardando aprovação';
+}
+
+export function statusTable(roadmap, rows, base, { failed = [], blocked = [] } = {}) {
+  const lines = [`Roadmap ${roadmap}`];
+  for (const row of rows) {
+    const info = inspect(row, base);
+    const state = blocked.includes(row.name)
+      ? `bloqueada (depende de ${row.deps.join(', ')})`
+      : describeState(row, info, failed.includes(row.name));
+    lines.push(
+      `  ${String(row.number).padStart(2)}  ${row.name.padEnd(28)} ${state}`,
+    );
+  }
+  return lines.join('\n');
+}

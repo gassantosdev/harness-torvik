@@ -56,7 +56,7 @@ describe('painel', () => {
       includes(repository.panel(), '❌ alfa: ', 'Rode `vik run` para continuar de onde parou.');
       repository.git('switch', '-q', 'main');
       repository.roadmap({ FAKE_MODE: 'red', RALPH_MAX_ATTEMPTS: '1' });
-      includes(repository.panel(), '❌ Mais de uma funcionalidade falhou.');
+      includes(repository.panel(), '❌ Falharam: alfa, beta.', ' 1  alfa: a fase 1 falhou', ' 2  beta: a fase 1 falhou');
     }));
 
   it('avisa quando não há para onde notificar', () =>
@@ -118,7 +118,7 @@ describe('painel', () => {
       for (let i = 0; i < 100 && !repository.vik(['ps']).output.includes('Nenhuma'); i += 1) await sleep(100);
       const { code, output } = repository.vik(['watch']);
       assert.equal(code, 1);
-      includes(output, 'parou antes da primeira fase', 'o setup falhou: false');
+      includes(output, '❌ alfa: o setup falhou: false', 'Funcionalidade   1/2 · alfa');
     } finally {
       repository.remove();
     }

@@ -92,7 +92,20 @@ function progressBar(progress) {
   return `${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)} ${percent}%`;
 }
 
-function statusText({ waitingUntil }, { isPaused, step, attempt, now }, { action }, log) {
+const questionText = ({ kind, name, doc }) =>
+  kind === 'approval'
+    ? `❓ ${name} não está aprovada. Escreva "**Status:** aprovada" no topo de ${doc}.`
+    : `❓ ${name} falhou. O que fazer?`;
+
+/** Every feature that failed, each one with its reason. */
+const failureLines = (failures) =>
+  failures.flatMap(({ name, reason, rejection }, index) => [
+    `${String(index + 1).padStart(2)}  ${name}: ${reason ?? 'falhou.'}`,
+    ...(rejection && rejection !== reason ? [`    ${rejection.split('\n')[0]}`] : []),
+  ]);
+
+function statusText({ waitingUntil }, { question, isPaused, step, attempt, now }, { action }, log) {
+  if (question) return questionText(question);
   if (waitingUntil) return `⏳ Sem cota. Continua às ${clockOf(waitingUntil).slice(0, -3)} (faltam ${duration(waitingUntil - now)}).`;
   if (isPaused) return 'Pausado. Aperte [p] para continuar.';
   // Installing libs or running the setup: the log says which.
@@ -158,6 +171,10 @@ function featureLines({ features }) {
   );
 }
 
+/** Tried again from the menu, the count goes on: 4/6. */
+const attemptsText = (attempt, limit) =>
+  attempt ? `${attempt.number}/${Math.ceil(attempt.number / limit) * limit}` : `-/${limit}`;
+
 function loopLines(execution, progress, tasks) {
   const { features, current, phases, phase, attempt } = progress;
   const inPhase = tasks.filter((task) => task.phase === phase?.number);
@@ -167,7 +184,7 @@ function loopLines(execution, progress, tasks) {
     `📦 Funcionalidade   ${features.indexOf(current) + 1}/${features.length} · ${current.name}`,
     `🧩 Fase             ${phases.indexOf(phase) + 1}/${phases.length} · ${phase?.title ?? '-'}`,
     `📋 Tarefa           ${task ? `${tasks.indexOf(task) + 1}/${tasks.length} · ${task.title}` : '-'}`,
-    `🎯 Tentativa        ${attempt?.number ?? '-'}/${execution.maxAttempts}`,
+    `🎯 Tentativa        ${attemptsText(attempt, execution.maxAttempts)}`,
     `🕒 Sessão           ${sessionText(progress)}`,
   ];
 }
@@ -185,10 +202,12 @@ export function drawFrame(execution, progress, log) {
     ...loopLines(execution, progress, tasks),
     '',
   ];
-  const spinnerAt = end || progress.isPaused || execution.waitingUntil ? null : lines.length;
+  const spinnerAt = end || progress.isPaused || execution.waitingUntil || progress.question ? null : lines.length;
   lines.push(
     end ?? statusText(execution, progress, activity, log),
     ...(end && execution.status !== 'success' ? [continueText(execution)] : []),
+    ...(progress.question?.notice ? `⚠️  ${progress.question.notice}`.split('\n') : []),
+    ...((end || progress.question) && progress.failures.length > 0 ? [...section('❌ O QUE FALHOU'), ...failureLines(progress.failures)] : []),
     ...section('📜 LOGS'),
     ...progress.attempts
       .slice(-LOG_LINES)

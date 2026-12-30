@@ -27,6 +27,7 @@
 #   RALPH_OPEN_PR=1     same as --pr
 #   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
 #   RALPH_RESTART=1     starts the unfinished phase over instead of resuming it
+#   RALPH_GUIDANCE      what the user wrote in the menu for the unfinished phase
 #   RALPH_IN_ROADMAP, RALPH_BUDGET_ID are set by roadmap.mjs
 #
 # The state goes to the database, which the panel reads. In .ralph/ there is one
@@ -42,7 +43,7 @@ AGENT_CMD=${RALPH_AGENT_CMD:-claude}
 FEEDBACK_LINES=80
 COSTS_TOOL=$HARNESS/core/costs.mjs
 DOCUMENT_TOOL=$HARNESS/core/document.mjs
-ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
+DELIVERY_TOOL=$HARNESS/core/delivery.mjs
 HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
@@ -303,7 +304,15 @@ plan_branch() {
 
 # Starts over on the new branch, with everything read again.
 restart_on() {
+  local file
+  # Copied by the roadmap: they would stop the change of branch.
+  while IFS= read -r file; do
+    ! cmp -s "$file" ".ralph/specs/$file" || git checkout -q HEAD -- "$file" 2>/dev/null || rm -f "$file"
+  done < <(cd .ralph/specs 2>/dev/null && find . -type f -printf '%P\n')
   git switch -q "$@" || die "não consegui trocar de branch."
+  if [[ -d .ralph/specs ]]; then
+    cp -R .ralph/specs/. . && rm -rf .ralph/specs || die "não consegui trazer as especificações alteradas."
+  fi
   local current
   current=$(git branch --show-current)
   git config "branch.$current.ralphDoc" "$DOC"
@@ -319,6 +328,20 @@ if ((PLAN_ONLY)); then
   exit 0
 fi
 
+# The files where the user writes what to do, as Git paths.
+SPECS=("$ROADMAP" "$(dirname "$ROADMAP")/fases-*.md" "$DOC")
+
+# The user may write a specification while another one runs. In its own commit, it
+# is neither part of a phase nor lost with one.
+commit_specs() {
+  local -a files
+  mapfile -t files < <(git -c core.quotePath=false status --porcelain --no-renames --untracked-files=all -- "${SPECS[@]}" | cut -c4-)
+  ((${#files[@]} > 0)) || return 0
+  git add -A -- "${files[@]}" && git commit -q -m 'docs(specs): update the specifications' -- "${files[@]}" ||
+    die "não consegui commitar as especificações alteradas."
+  log "Especificações alteradas, em um commit à parte: ${files[*]}."
+}
+
 next_phase() {
   local n
   for n in "${PHASES[@]}"; do
@@ -328,7 +351,9 @@ next_phase() {
 
 NEXT_PHASE=$(next_phase)
 node "$AGENT_TOOL" stop
-if [[ -n $(git status --porcelain) ]]; then
+[[ -z $NEXT_PHASE ]] || node "$DOCUMENT_TOOL" approved "$(doc_file)" ||
+  die "a especificação não está aprovada. Escreva \"**Status:** aprovada\" no topo de $(doc_file)."
+if [[ -n $(git status --porcelain -- . "${SPECS[@]/#/:(exclude)}") ]]; then
   [[ $PLAN == stay && -n $NEXT_PHASE && ${RALPH_RESTART:-} != 1 ]] ||
     die "há mudanças não commitadas. Commite, guarde ou descarte antes."
   # Left by the phase that stopped: put away, and brought back below.
@@ -349,6 +374,7 @@ case $PLAN in
   ask) die "$PLAN_NOTE Defina RALPH_BRANCH=base, current ou here, ou rode o vik sem argumentos." ;;
   *) die "$PLAN_NOTE" ;;
 esac
+commit_specs
 log "Branch: $branch."
 
 # Passed inline: the project keeps its own .claude, and no copy of these rules
@@ -428,8 +454,13 @@ RESUME='{}'
 resume_field() { jq -r --arg name "$1" '.[$name] // empty' <<<"$RESUME"; }
 
 resume_work() {
-  local notice step
-  [[ -n $NEXT_PHASE && ${RALPH_RESTART:-} != 1 ]] || return 0
+  local notice step discarded
+  [[ -n $NEXT_PHASE ]] || return 0
+  if [[ ${RALPH_RESTART:-} == 1 ]]; then
+    discarded=$(node "$RESUME_TOOL" discard "$DOC" "$NEXT_PHASE") || fatal "não consegui guardar o código anterior."
+    [[ -z $discarded ]] || log "Recomeçando a fase $NEXT_PHASE. O código anterior continua em $discarded."
+    return 0
+  fi
   # The phase is compared with the code before it, not with its own changes.
   mkdir -p .ralph/baseline
   snapshot_dependencies .ralph/baseline
@@ -442,6 +473,10 @@ resume_work() {
   [[ -z $notice ]] || log "aviso: $notice"
   step=$(resume_field step)
   [[ -n $step ]] || return 0
+  if [[ -n ${RALPH_GUIDANCE:-} && $step != implement ]]; then
+    step=implement
+    RESUME=$(jq -c '.step = "implement"' <<<"$RESUME")
+  fi
   case $step in
     implement) log "Retomando a fase $NEXT_PHASE pela implementação." ;;
     checks) log "Retomando a fase $NEXT_PHASE pelas checagens." ;;
@@ -488,10 +523,24 @@ harness_hash() {
   {
     {
       find .claude .harness torvik.config.json "$HARNESS"/{bin,core,claude,notify,presets} -type f 2>/dev/null
-      printf '%s\n' "$DOC"
-      [[ ! -f $ROADMAP ]] || printf '%s\n' "$ROADMAP"
-    } | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
+    } | grep -vxF -e "$DOC" -e "$ROADMAP" | grep -v "^$(dirname "$ROADMAP")/fases-[^/]*\.md$" | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
   } | sha256sum
+}
+
+# The document as it was when the feature started: what is implemented, reviewed
+# and recorded. The loop itself updates it, with the status of each phase.
+freeze_document() {
+  FROZEN_AT=$(doc_file)
+  cp "$FROZEN_AT" "$RUN_DIR/documento.md"
+}
+
+keep_frozen_document() {
+  local copy
+  ! cmp -s "$RUN_DIR/documento.md" "$FROZEN_AT" || return 0
+  copy=$RUN_DIR/documento-alterado-$(date +%H%M%S).md
+  [[ ! -f $FROZEN_AT ]] || mv "$FROZEN_AT" "$copy"
+  cp "$RUN_DIR/documento.md" "$FROZEN_AT"
+  log "aviso: $FROZEN_AT mudou durante a execução e voltou à versão do início. A mudança está em $copy."
 }
 
 # Also sees what the hook cannot: a script that writes there, or ignored files.
@@ -518,7 +567,7 @@ check_guards() {
   local violations step=$RESUME_STEP
   # Work that breaks a rule is kept, but never resumed.
   RESUME_STEP=never
-  [[ $(harness_hash) == "$HARNESS_HASH" ]] || die "o harness ou o documento de fases foi alterado."
+  [[ $(harness_hash) == "$HARNESS_HASH" ]] || die "o harness foi alterado."
   [[ $(protected_hash) == "$PROTECTED_HASH" ]] || die "um caminho protegido foi alterado (protect.paths)."
   violations=$(node "$DEPS_TOOL" check "$RUN_DIR/deps-before.txt" "$DEPS" "$REMOVABLE") ||
     die "dependências: ${violations:-não consegui ler o package.json}."
@@ -530,6 +579,8 @@ check_guards() {
     die "um arquivo existente de protect.appendOnly foi alterado."
   fi
   undo_instruction_changes
+  keep_frozen_document
+  commit_specs
   RESUME_STEP=$step
 }
 
@@ -668,7 +719,7 @@ record_delivery() {
     if [[ $p == "$phase" ]] || phase_done "$p"; then done=$((done + 1)); fi
   done
   ((done < ${#PHASES[@]})) || cost=$(node "$COSTS_TOOL" "$DOC")
-  node "$ROADMAP_TOOL" record --doc "$DOC" --roadmap "$ROADMAP" --phase "$phase" \
+  node "$DELIVERY_TOOL" --doc "$DOC" --roadmap "$ROADMAP" --phase "$phase" \
     --done "$done" --total "${#PHASES[@]}" --branch "$branch" \
     --report "$RUN_DIR/fase-$phase-relatorio.md" ${cost:+--cost "$cost"} ||
     die "não consegui registrar a entrega da fase $phase."
@@ -741,10 +792,16 @@ phase_done() {
   phase_on HEAD "$1"
 }
 
+# What the user wrote in the menu, after the phase failed.
+guidance_for() {
+  [[ -n ${RALPH_GUIDANCE:-} && $1 == "$NEXT_PHASE" ]] || return 0
+  printf '\n\nOrientação do usuário para esta fase, dada depois do documento. Onde os dois divergem, vale a orientação:\n\n%s' "$RALPH_GUIDANCE"
+}
+
 # implement_phase <phase> <attempt> <feedback>
 implement_phase() {
   local n=$1 attempt=$2 feedback=$3 prompt result unconfirmed
-  log "Fase $n, tentativa $attempt de $MAX_ATTEMPTS: implementando."
+  log "Fase $n, tentativa $attempt de $LAST_ATTEMPT: implementando."
   prompt="$RULES_PROMPT
 
 Documento de fases: $DOC
@@ -755,6 +812,7 @@ Fase a implementar: $n"
 Esta fase foi interrompida e está sendo retomada. O trabalho feito até aqui continua nos arquivos: confira o que já existe antes de escrever."
     [[ $(resume_field isSpecChanged) != true ]] || prompt+=" A fase mudou no documento depois disso: vale o texto atual."
   fi
+  prompt+=$(guidance_for "$n")
   [[ -z $feedback ]] || prompt+="
 
 A tentativa anterior foi reprovada. O trabalho dela continua nos arquivos. Corrija:
@@ -794,6 +852,7 @@ commit_phase() {
   printf '%s#%s\t%s\n' "$DOC" "$n" "$(git log -1 --format='%at %s')" >>"$LEDGER"
   RESUME_STEP=''
   ((recorded)) || record_delivery "$n"
+  freeze_document
   mark_installed
   log "Fase $n: commitada."
   phase_event "$n" done
@@ -803,7 +862,7 @@ commit_phase() {
 }
 
 run_phase() {
-  local n=$1 attempt first=1 step=implement feedback='' result verdict command resumed=0
+  local n=$1 attempt used first=1 step=implement feedback='' result verdict command resumed=0
   local -a allowed
   PHASE_N=$n
   DEPS=$(listed_deps "$n" aprovadas)
@@ -827,10 +886,17 @@ run_phase() {
   else
     snapshot_dependencies "$RUN_DIR"
   fi
+  LAST_ATTEMPT=$MAX_ATTEMPTS
+  # Tried again in the same run, from the menu: it gets all the attempts, and the count goes on.
+  used=$(node "$RESUME_TOOL" used "$DOC" "$n" 2>/dev/null)
+  if ((${used:-0} > 0)); then
+    first=$((used + 1))
+    LAST_ATTEMPT=$((used + MAX_ATTEMPTS))
+  fi
   HARNESS_HASH=$(harness_hash)
   PROTECTED_HASH=$(protected_hash)
 
-  for ((attempt = first; attempt <= MAX_ATTEMPTS; attempt++)); do
+  for ((attempt = first; attempt <= LAST_ATTEMPT; attempt++)); do
     wait_if_paused
     phase_event "$n" running "$attempt" "$(spec_hash "$n")"
     RESUME_STEP=$step
@@ -872,7 +938,7 @@ run_phase() {
     log "Fase $n: revisando."
     result=$RUN_DIR/fase-$n-revisao-$attempt.json
     check_event "$n" revisor run
-    run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC." --agent torvik-reviewer --model "$REVIEW_MODEL"
+    run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
     check_guards
     verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
     if [[ $verdict != APROVADO ]]; then
@@ -977,6 +1043,7 @@ if [[ ${RALPH_IN_ROADMAP:-} != 1 ]]; then
   [[ -z $warning ]] || log "aviso: $warning"
 fi
 phases=$(node "$DOCUMENT_TOOL" "$(doc_file)") || die "não consegui ler as fases do documento."
+freeze_document
 event run --arg doc "$DOC" --argjson max "$MAX_ATTEMPTS" --argjson phases "$phases" \
   '{doc: $doc, maxAttempts: $max, phases: $phases}'
 

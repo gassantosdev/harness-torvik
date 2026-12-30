@@ -4,10 +4,11 @@ import path from 'node:path';
 
 import { database } from './database.mjs';
 import { isRoadmap, originalOf } from './document.mjs';
+import { openQuestion } from './questions.mjs';
 
 const PAUSE_FILE = '.ralph/pause';
 
-const FEATURES = `SELECT features.id, features.doc, features.name, features.status,
+const FEATURES = `SELECT features.id, features.doc, features.name, features.status, features.reason,
     (SELECT count(*) FROM phases JOIN tasks ON tasks.phase_id = phases.id
      WHERE phases.feature_id = features.id AND phases.status <> 'removed') AS total,
     (SELECT count(*) FROM phases JOIN tasks ON tasks.phase_id = phases.id
@@ -46,6 +47,17 @@ const readAttempts = (db, featureId) =>
     )
     .all(featureId);
 
+/** What did not go on, with the reason of the last rejection. */
+const readFailures = (db, features) =>
+  features
+    .filter(({ status }) => status === 'failed')
+    .map(({ id, name, doc, reason }) => ({
+      name,
+      doc,
+      reason,
+      rejection: readAttempts(db, id).findLast(({ status }) => status !== 'running' && status !== 'approved')?.reason ?? null,
+    }));
+
 /** The last moment that a run gave a sign of life. */
 export const lastActivity = (db, runId) =>
   db
@@ -72,7 +84,8 @@ export function readProgress(execution) {
     )
     .get(runId);
   const current =
-    features.find(({ status }) => status === 'running') ?? features.find(({ id }) => id === last?.feature) ?? features.at(-1);
+    features.find(({ status }) => status === 'running') ?? features.find(({ id }) => id === last?.feature) ??
+    features.find(({ status }) => status === 'failed') ?? features.at(-1);
   if (!current) return null;
   // Killed by force: the database still says that it is running.
   if (!isRunning && current.status === 'running') current.status = 'failed';
@@ -94,6 +107,8 @@ export function readProgress(execution) {
     attempt,
     session: steps.findLast(({ kind }) => kind !== 'check') ?? null,
     step,
+    question: isRunning ? (openQuestion(runId) ?? null) : null,
+    failures: readFailures(db, features),
     isPaused: isRunning && !step && existsSync(path.join(root, PAUSE_FILE)),
     done: features.reduce((sum, { done }) => sum + done, 0),
     total: features.reduce((sum, { total }) => sum + total, 0),
@@ -111,6 +126,7 @@ export function summaryOf(execution) {
   let status = activity ?? (attempt?.status === 'running' ? 'entre etapas' : 'preparando');
   if (isPaused) status = 'pausado';
   if (execution.waitingUntil) status = 'esperando cota';
+  if (progress.question) status = 'esperando você';
   return {
     feature: current.name,
     phase: `fase ${phases.indexOf(phase) + 1} de ${phases.length}`,

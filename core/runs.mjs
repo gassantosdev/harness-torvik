@@ -7,6 +7,9 @@ import { loadConfig } from './config.mjs';
 import { database, transaction } from './database.mjs';
 import { lastActivity } from './progress.mjs';
 
+/** The words of loop.sh, which may come after the name of the feature. */
+export const STOPPED_BY_USER = 'parado pelo usuário.';
+
 const RUN_COLUMNS = `SELECT runs.id, runs.pid, runs.pid_start, runs.document, runs.started_at, runs.ended_at,
     runs.status, runs.message, runs.max_attempts, runs.waiting_until, runs.project_id, projects.root
   FROM runs JOIN projects ON projects.id = runs.project_id`;
@@ -39,6 +42,7 @@ const describe = (row) => ({
   endedAt: row.ended_at,
   status: row.status,
   message: row.message,
+  isStoppedByUser: row.message?.endsWith(STOPPED_BY_USER) ?? false,
   maxAttempts: row.max_attempts,
   waitingUntil: row.waiting_until,
   isRunning: row.ended_at === null && row.pid_start !== null && startOf(row.pid) === row.pid_start,
@@ -85,21 +89,6 @@ function close(db, runId, status, message, now = Date.now()) {
     runId,
   );
 }
-
-/** In a roadmap: why a feature failed, for the message at the end of the run. */
-export function saveFailure(runId, message) {
-  const db = database();
-  transaction(db, () =>
-    db
-      .prepare(
-        `UPDATE runs SET message = CASE WHEN message IS NULL THEN ? ELSE 'Mais de uma funcionalidade falhou.' END
-         WHERE id = ?`,
-      )
-      .run(message, runId),
-  );
-}
-
-export const failureOf = (runId) => database().prepare('SELECT message FROM runs WHERE id = ?').get(runId)?.message ?? null;
 
 export function endRun(runId, status, message) {
   const db = database();

@@ -1,0 +1,369 @@
+// The execution of a roadmap, one feature at a time.
+//
+// Each feature gets its own branch. A new branch starts from the last feature
+// delivered and not merged yet (or from the base branch), so the roadmap with
+// the status of the previous ones travels along. Merge in roadmap order.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+
+import { stopOrphanAgent } from './agent-process.mjs';
+import { loadConfig, toMs } from './config.mjs';
+import { isApproved, originalOf, parsePhases, specPaths } from './document.mjs';
+import { featureReason, saveFeatureStatus, savePlan } from './history.mjs';
+import { isolate } from './isolation.mjs';
+import { notificationWarning } from './notifier.mjs';
+import { ask } from './questions.mjs';
+import { collect, unfinishedMigrations } from './resume.mjs';
+import { chooseParent, committedPhases, inspect, loadRoadmap, statusTable } from './roadmap-index.mjs';
+import { claimRun, endRun, STOPPED_BY_USER } from './runs.mjs';
+import { clean, committedSince, git, isDirty, saveWork, setAside, tryGit, uncommitted } from './workpoint.mjs';
+
+const LOOP = path.join(import.meta.dirname, 'loop.sh');
+/** Specifications for the next branch. loop.sh copies them there and deletes this folder. */
+const CARRIED = '.ralph/specs';
+/** Exit code of loop.sh for errors that stop every feature: quota, budget. */
+const FATAL = 3;
+
+const log = (text) => console.log(`[roadmap] ${text}`);
+const nextPhaseOf = (row) => row.phases.find((n) => !committedPhases('HEAD', row.doc)(n));
+
+/** Git knows what was delivered: without the database the roadmap goes on. */
+function tryToSave(action) {
+  try {
+    return action();
+  } catch (error) {
+    console.error(`[roadmap] aviso: o banco não registrou esta etapa: ${error.message}`);
+    return null;
+  }
+}
+
+/** Every feature, the ones already delivered too, as Git knows them. */
+const planOf = (rows, base) =>
+  rows.map((row) => {
+    const { state, branch } = inspect(row, base);
+    const isDelivered = state === 'merged' || state === 'delivered';
+    const isCommitted = branch ? committedPhases(branch, row.doc) : () => false;
+    return {
+      doc: originalOf(row.doc),
+      name: row.name,
+      position: row.number,
+      deps: row.deps,
+      status: isDelivered ? 'done' : 'waiting',
+      phases: parsePhases(readFileSync(row.doc, 'utf8')).map((phase) => ({
+        ...phase,
+        isDone: isDelivered || isCommitted(phase.n),
+      })),
+    };
+  });
+
+class RoadmapRun {
+  /** Name of each feature already handled: delivered, failed, blocked or unapproved. */
+  settled = new Map();
+  /** Branch of each delivered feature that is not in the base yet. */
+  unmerged = new Map();
+  /** The branch in the folder, when its feature was left without being delivered. */
+  left = null;
+  failedInRow = 0;
+  isOver = false;
+  isInterrupted = false;
+  budgetId = `roadmap-${Date.now()}`;
+  base = process.env.RALPH_BASE_BRANCH;
+  tip = this.base;
+  // From the menu at the end of the previous run: { name: { action, guidance } }.
+  decisions = JSON.parse(process.env.RALPH_DECISIONS || '{}');
+
+  constructor(roadmap, extraArgs, runId) {
+    Object.assign(this, { roadmap, extraArgs, runId });
+    const { onFailure } = loadConfig();
+    this.countdownMs = toMs(onFailure.countdown);
+    this.maxFailedInRow = onFailure.maxFailedInRow;
+  }
+
+  async run() {
+    isolate(loadConfig());
+    const warning = notificationWarning(process.cwd());
+    if (warning) log(`aviso: ${warning}`);
+    this.rows = loadRoadmap(this.roadmap);
+    this.collectLeftovers();
+    mkdirSync('.ralph', { recursive: true });
+    this.savePlan();
+    for (let row = this.nextRow(); row && !this.isOver; row = this.nextRow()) await this.handle(row);
+
+    const failed = this.namesOf('failed');
+    const blocked = this.namesOf('blocked');
+    console.log(`\n${statusTable(this.roadmap, this.rows, this.base, { failed, blocked })}`);
+    if (this.isOver) log('Execução interrompida. Rode de novo para continuar.');
+    return this.endMessage();
+  }
+
+  namesOf(...states) {
+    return [...this.settled].filter(([, state]) => states.includes(state)).map(([name]) => name);
+  }
+
+  savePlan() {
+    tryToSave(() => savePlan(this.runId, planOf(this.rows, this.base), Number(process.env.RALPH_MAX_ATTEMPTS)));
+  }
+
+  saveStatus(row, status, reason) {
+    tryToSave(() => saveFeatureStatus(this.runId, originalOf(row.doc), status, reason));
+  }
+
+  /** A run that was killed, or a document run on its own, leaves its files behind. */
+  collectLeftovers() {
+    stopOrphanAgent();
+    if (!isDirty(specPaths(this.roadmap))) return;
+    const doc = tryGit('config', '--get', `branch.${git(['branch', '--show-current'])}.ralphDoc`);
+    const row = this.rows.find((item) => originalOf(item.doc) === doc);
+    const phase = row && nextPhaseOf(row);
+    if (!phase || process.env.RALPH_RESTART === '1')
+      throw new Error('há mudanças não commitadas. Commite, guarde ou descarte antes.');
+    collect(this.runId, doc, phase);
+  }
+
+  /** Reads the roadmap again: the user may have changed what comes next. */
+  nextRow() {
+    try {
+      const rows = loadRoadmap(this.roadmap);
+      const indexOf = (list) => JSON.stringify(list.map(({ number, name, deps }) => [number, name, deps]));
+      const isChanged = indexOf(rows) !== indexOf(this.rows);
+      this.rows = rows;
+      if (isChanged) {
+        log('O roadmap mudou: seguindo a lista nova.');
+        this.savePlan();
+        for (const row of rows) {
+          const state = this.settled.get(row.name);
+          if (state === 'failed') this.saveStatus(row, 'failed');
+          else if (state && state !== 'delivered') this.saveStatus(row, 'blocked');
+        }
+      }
+    } catch (error) {
+      log(`aviso: não consegui ler o roadmap de novo, seguindo a lista anterior: ${error.message}`);
+    }
+    return this.rows.find(({ name }) => !this.settled.has(name));
+  }
+
+  depsOf(row) {
+    return row.deps.map((dep) => this.rows.find(({ number }) => number === dep).name);
+  }
+
+  async handle(row) {
+    const info = inspect(row, this.base);
+    if (info.state === 'merged' || info.state === 'delivered') {
+      if (info.state === 'delivered') this.keepBranch(row, info.branch);
+      this.settled.set(row.name, 'delivered');
+      log(`${row.name}: já entregue, pulando.`);
+      return;
+    }
+    if (this.depsOf(row).some((name) => this.settled.get(name) !== 'delivered')) {
+      this.block(row, `bloqueada, depende de ${row.deps.join(', ')}.`);
+      return;
+    }
+    const parent = this.parentOf(row, info);
+    if (!parent) {
+      this.block(row, 'faça o merge das dependências antes.');
+      return;
+    }
+    if (!(await this.waitApproval(row))) return;
+    await this.deliver(row, parent);
+  }
+
+  block(row, reason, state = 'blocked') {
+    this.settled.set(row.name, state);
+    this.saveStatus(row, 'blocked', reason);
+    log(`${row.name}: ${reason}`);
+  }
+
+  keepBranch(row, branch) {
+    this.tip = branch;
+    this.unmerged.set(row.name, branch);
+  }
+
+  /** A resumed branch keeps the parent it was created from. */
+  parentOf(row, { branch }) {
+    return (
+      (branch && tryGit('config', '--get', `branch.${branch}.ralphBase`)) ||
+      chooseParent(this.tip, this.depsOf(row).map((name) => this.unmerged.get(name)).filter(Boolean))
+    );
+  }
+
+  async ask(row, question, isSettled) {
+    try {
+      return await ask(
+        this.runId,
+        { doc: originalOf(row.doc), countdownMs: this.countdownMs, ...question },
+        { isSettled, isInterrupted: () => this.isInterrupted },
+      );
+    } catch (error) {
+      log(`aviso: não consegui perguntar, seguindo sem resposta: ${error.message}`);
+      return { answer: 'none' };
+    }
+  }
+
+  async waitApproval(row) {
+    const isReady = () => existsSync(row.doc) && isApproved(readFileSync(row.doc, 'utf8'));
+    if (isReady()) return true;
+    const reason = `não está aprovada. Escreva "**Status:** aprovada" no topo de ${row.doc}.`;
+    this.saveStatus(row, 'blocked', reason);
+    log(`${row.name}: ${reason}`);
+    const { answer } = await this.ask(row, { kind: 'approval' }, isReady);
+    if (answer === 'continue') {
+      log(`${row.name}: aprovada.`);
+      return true;
+    }
+    this.block(row, reason, 'unapproved');
+    this.isOver = answer === 'exit';
+    return false;
+  }
+
+  async deliver(row, parent) {
+    let decision = this.decisions[row.name] ?? { action: process.env.RALPH_RESTART === '1' ? 'restart' : 'continue' };
+    if (decision.action === 'skip') {
+      this.settled.set(row.name, 'failed');
+      this.saveStatus(row, 'failed');
+      log(`${row.name}: pulada a seu pedido.`);
+      return;
+    }
+    this.carrySpecs(parent);
+    for (;;) {
+      log(`${row.number}/${this.rows.length} ${row.name}: a partir de ${parent}.`);
+      this.saveStatus(row, 'running');
+      const { status, signal } = this.runLoop(row, parent, decision);
+      if (status === 0) {
+        this.settled.set(row.name, 'delivered');
+        this.saveStatus(row, 'done');
+        this.keepBranch(row, git(['branch', '--show-current']));
+        this.failedInRow = 0;
+        return;
+      }
+      // Everything is saved before anybody is asked.
+      this.settled.set(row.name, 'failed');
+      this.saveStatus(row, 'failed');
+      const phase = nextPhaseOf(row);
+      this.putAway(row, phase);
+      decision = await this.decide(row, phase, status === FATAL || Boolean(signal));
+      if (!decision) {
+        this.left = originalOf(row.doc);
+        return;
+      }
+    }
+  }
+
+  /** What the user wrote while a feature failed must not stay in the branch of that feature. */
+  carrySpecs(parent) {
+    rmSync(CARRIED, { recursive: true, force: true });
+    if (!this.left) return;
+    const paths = specPaths(this.roadmap);
+    const files = new Set([...committedSince(parent, paths).filter((file) => file !== this.left), ...uncommitted(paths)]);
+    for (const file of files) {
+      if (!existsSync(file)) continue;
+      mkdirSync(path.dirname(path.join(CARRIED, file)), { recursive: true });
+      copyFileSync(file, path.join(CARRIED, file));
+    }
+    this.left = null;
+  }
+
+  runLoop(row, parent, { action, guidance }) {
+    return spawnSync('bash', [LOOP, row.doc, ...this.extraArgs], {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        RALPH_IN_ROADMAP: '1',
+        TORVIK_RUN_ID: String(this.runId),
+        RALPH_BASE_BRANCH: parent,
+        RALPH_BRANCH: 'base',
+        RALPH_ROADMAP: this.roadmap,
+        RALPH_BUDGET_ID: this.budgetId,
+        RALPH_RESTART: action === 'restart' ? '1' : '',
+        RALPH_GUIDANCE: guidance ?? '',
+      },
+    });
+  }
+
+  /** How to try the feature again, or null to leave it. */
+  async decide(row, phase, isFatal) {
+    this.failedInRow += 1;
+    if (isFatal || this.failedInRow >= this.maxFailedInRow) {
+      if (!isFatal && this.maxFailedInRow > 1) log(`${this.failedInRow} falhas seguidas: encerrando.`);
+      this.isOver = true;
+      return null;
+    }
+    // With nothing else to run there is no reason to wait: the panel asks at the end.
+    if (!this.hasIndependent()) return null;
+    const migrations = tryToSave(() => unfinishedMigrations(this.runId, originalOf(row.doc), phase)) ?? [];
+    const notice = migrations.length > 0 ? `A fase criou migration, que pode já estar no banco local:\n${migrations.join('\n')}` : null;
+    log(`${row.name}: esperando a sua decisão no painel (vik watch).`);
+    const { answer, guidance } = await this.ask(row, { kind: 'failure', notice });
+    if (answer === 'exit') {
+      if (this.isInterrupted) this.saveStatus(row, 'failed', STOPPED_BY_USER);
+      this.isOver = true;
+    }
+    if (['exit', 'skip', 'none'].includes(answer)) {
+      log(answer === 'none' ? 'Sem resposta: seguindo adiante.' : `Resposta: ${answer === 'exit' ? 'sair' : 'pular'}.`);
+      return null;
+    }
+    // The user took care of this failure.
+    this.failedInRow -= 1;
+    return { action: answer, guidance };
+  }
+
+  hasIndependent() {
+    const lost = new Set(this.namesOf('failed', 'blocked', 'unapproved'));
+    return this.rows.some((row) => {
+      if (lost.has(row.name) || this.settled.has(row.name)) return false;
+      if (!this.depsOf(row).some((name) => lost.has(name))) return !['merged', 'delivered'].includes(inspect(row, this.base).state);
+      lost.add(row.name);
+      return false;
+    });
+  }
+
+  /** The unfinished work must not mix with the next feature. The next run resumes it. */
+  putAway(row, phase) {
+    // What the user wrote in the specifications meanwhile is for the next feature.
+    const giveBack = setAside(specPaths(this.roadmap));
+    try {
+      if (!isDirty()) return;
+      collect(this.runId, originalOf(row.doc), phase);
+      log(`${row.name}: trabalho incompleto guardado. A próxima execução continua dele.`);
+    } catch {
+      // It broke a rule, or the database failed: kept, but not resumed.
+      const ref = `refs/torvik/${row.name}/parado-${Date.now()}`;
+      clean(saveWork(ref));
+      log(`${row.name}: trabalho incompleto guardado em ${ref}, sem retomada automática.`);
+    } finally {
+      giveBack();
+    }
+  }
+
+  /** Null when everything was delivered. */
+  endMessage() {
+    const failed = this.namesOf('failed');
+    if (failed.length > 1) return `Falharam: ${failed.join(', ')}.`;
+    const [name] = [...failed, ...this.namesOf('unapproved')];
+    if (name) {
+      const { doc } = this.rows.find((row) => row.name === name);
+      const reason = tryToSave(() => featureReason(this.runId, originalOf(doc)));
+      return `${name}: ${reason ?? 'não foi entregue.'}`;
+    }
+    return this.namesOf('blocked').length > 0 ? 'O roadmap terminou com pendências.' : null;
+  }
+}
+
+/** `vik` registers the run before calling the script. */
+export async function runRegistered(roadmap, extraArgs) {
+  const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
+  let end = ['failure', 'O roadmap parou com um erro.'];
+  try {
+    const run = new RoadmapRun(roadmap, extraArgs, runId);
+    // It reaches loop.sh too: wait for it, so that the summary is still printed.
+    process.on('SIGINT', () => (run.isInterrupted = true));
+    const problem = await run.run();
+    end = problem ? ['failure', problem] : ['success', 'Roadmap concluído.'];
+    return problem ? 1 : 0;
+  } catch (error) {
+    end = ['failure', error.message];
+    throw error;
+  } finally {
+    tryToSave(() => endRun(runId, ...end));
+  }
+}

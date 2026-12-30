@@ -67,7 +67,7 @@ describe('torvik.config.json', () => {
     const config = parseConfig(example);
     assert.equal(config.checks.length, 3);
     // The example shows the defaults, apart from the lists.
-    const { tasks, git, models, limits, onFailure, onQuota } = parse({ tasks: undefined });
+    const { tasks, git, models, limits, onFailure, onQuota } = parse({ tasks: undefined, onFailure: undefined });
     assert.deepEqual(
       { tasks, git, models, limits, onFailure, onQuota },
       {

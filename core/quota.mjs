@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { loadConfig } from './config.mjs';
+import { loadConfig, toMs } from './config.mjs';
 import { setWaiting } from './runs.mjs';
 
 const USAGE_FILE = '.ralph/limits.json';
@@ -18,7 +18,6 @@ const TRIES = 5;
 const NEAR_RENEWAL_MS = 30 * 60_000;
 const PROBE_TIMEOUT_MS = 120_000;
 const POLL_MS = 1000;
-const UNITS_MS = { s: 1000, m: 60_000, h: 3_600_000 };
 // The clock of the server may be a little behind. The tests shorten it.
 const RETRY_MS = Number(process.env.RALPH_QUOTA_RETRY ?? 60) * 1000;
 
@@ -85,7 +84,7 @@ const weeklyError = ({ until }) =>
 
 async function recover(stream, model) {
   const { maxWait } = loadConfig().onQuota;
-  const limit = Date.now() + Number(maxWait.slice(0, -1)) * UNITS_MS[maxWait.at(-1)];
+  const limit = Date.now() + toMs(maxWait);
   let last = readSession(readFileSync(stream, 'utf8'));
   let answer = probe(model);
   if (answer.hasAnswer) return console.log('A cota já está disponível.');

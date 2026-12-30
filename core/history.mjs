@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { database, transaction } from './database.mjs';
 import { slugOf } from './document.mjs';
 import { failedCommands, reviewReasons } from './reasons.mjs';
-import { claimRun, closeAttempts, endRun, saveFailure } from './runs.mjs';
+import { claimRun, closeAttempts, endRun } from './runs.mjs';
 
 const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
@@ -22,8 +22,15 @@ export function projectOf(db, runId) {
   return run.project_id;
 }
 
-const setFeature = (db, projectId, doc, status) =>
-  db.prepare('UPDATE features SET status = ? WHERE project_id = ? AND doc = ?').run(status, projectId, doc);
+/** Without a reason, a feature that failed keeps the one it has. */
+const setFeature = (db, projectId, doc, status, reason = null) =>
+  db
+    .prepare(
+      `UPDATE features SET status = :status,
+         reason = CASE WHEN :status = 'failed' THEN coalesce(:reason, reason) ELSE :reason END
+       WHERE project_id = :projectId AND doc = :doc`,
+    )
+    .run({ status, reason, projectId, doc });
 
 const setMaxAttempts = (db, runId, maxAttempts) =>
   db.prepare('UPDATE runs SET max_attempts = ? WHERE id = ?').run(maxAttempts, runId);
@@ -46,9 +53,14 @@ export function savePlan(runId, features, maxAttempts) {
   });
 }
 
-export function saveFeatureStatus(runId, doc, status) {
+export function saveFeatureStatus(runId, doc, status, reason) {
   const db = database();
-  transaction(db, () => setFeature(db, projectOf(db, runId), doc, status));
+  transaction(db, () => setFeature(db, projectOf(db, runId), doc, status, reason));
+}
+
+export function featureReason(runId, doc) {
+  const db = database();
+  return db.prepare('SELECT reason FROM features WHERE project_id = ? AND doc = ?').get(projectOf(db, runId), doc)?.reason ?? null;
 }
 
 function saveTasks(db, phaseId, tasks, isDone) {
@@ -227,10 +239,10 @@ function endDocument(runId, doc, status, message) {
   transaction(db, () => {
     const projectId = projectOf(db, runId);
     closeAttempts(db, runId, message);
-    setFeature(db, projectId, doc, status === 'success' ? 'done' : 'failed');
+    if (status === 'success') setFeature(db, projectId, doc, 'done');
+    else setFeature(db, projectId, doc, 'failed', message);
   });
   if (process.env.RALPH_IN_ROADMAP !== '1') endRun(runId, status, message);
-  else if (status !== 'success') saveFailure(runId, `${slugOf(doc)}: ${message}`);
 }
 
 /** Only this project: the others may be writing at the same time. */
