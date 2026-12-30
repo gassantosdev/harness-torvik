@@ -11,6 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readArchitecture } from './architectures.mjs';
 import { loadConfig } from './config.mjs';
 
 const HARNESS = path.resolve(import.meta.dirname, '..');
@@ -20,18 +21,36 @@ const AGENTS_DIR = path.join(HARNESS, 'claude/agents');
 const readPreset = (preset, role) =>
   readFileSync(path.join(HARNESS, 'presets', preset, `${role}.md`), 'utf8').trim();
 
-const readPrompt = ({ preset }) =>
+/** The choices of the project: the same text for who writes and who reviews. */
+const readChoices = ({ architecture, personalData }) =>
+  [
+    readArchitecture(architecture),
+    personalData ? readFileSync(path.join(HARNESS, 'presets/personal-data.md'), 'utf8').trim() : '',
+  ].filter(Boolean);
+
+const implementRules = (config) => [readPreset(config.preset, 'implement'), ...readChoices(config)].join('\n\n');
+
+function reviewRules(config) {
+  const choices = readChoices(config);
+  return [
+    readPreset(config.preset, 'review'),
+    ...(choices.length > 0 ? ['Reprove também o código novo que foge destas regras:', ...choices] : []),
+  ].join('\n\n');
+}
+
+const readPrompt = (config) =>
   readFileSync(path.join(HARNESS, 'claude/prompts/implement-phase.md'), 'utf8')
     .trim()
-    .replace('__PRESET__', () => readPreset(preset, 'implement'));
+    .replace('__PRESET__', () => implementRules(config));
 
 /** Hooks need absolute paths: they run from the project. The agent may run the checks. */
-function readSettings({ checks }) {
+function readSettings({ checks, preset }) {
   const text = readFileSync(path.join(HARNESS, 'claude/settings.json'), 'utf8');
   const settings = JSON.parse(text, (_, value) =>
     typeof value === 'string' ? value.replaceAll('__TORVIK__', HARNESS) : value,
   );
-  settings.permissions.allow.push(...checks.map(({ run }) => `Bash(${run})`));
+  const ofPreset = JSON.parse(readFileSync(path.join(HARNESS, 'presets', preset, 'permissions.json'), 'utf8'));
+  settings.permissions.allow.push(...ofPreset, ...checks.map(({ run }) => `Bash(${run})`));
   return settings;
 }
 
@@ -52,7 +71,7 @@ function describeChecks(checks) {
   ].join('\n\n');
 }
 
-function readAgent(file, { checks, preset }) {
+function readAgent(file, config) {
   const text = readFileSync(path.join(AGENTS_DIR, file), 'utf8');
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!match) throw new Error(`${file} não tem o cabeçalho do agente.`);
@@ -67,8 +86,8 @@ function readAgent(file, { checks, preset }) {
     throw new Error(`${file} precisa de name, description, tools e model.`);
   const prompt = match[2]
     .trim()
-    .replace('__CHECKS__', () => describeChecks(checks))
-    .replace('__PRESET__', () => readPreset(preset, 'review'));
+    .replace('__CHECKS__', () => describeChecks(config.checks))
+    .replace('__PRESET__', () => reviewRules(config));
   return [name, { description, prompt, tools: tools.split(/,\s*/), model }];
 }
 

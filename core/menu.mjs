@@ -2,13 +2,13 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 import { startAndWatch } from './cli.mjs';
 import { helpText } from './commands.mjs';
 import { applyConfig } from './config.mjs';
 import { isRoadmap } from './document.mjs';
+import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 
 try {
   applyConfig();
@@ -28,9 +28,6 @@ const NOTIFIER = path.join(path.dirname(SCRIPT), '../notify/webhook.sh');
 
 const isText = (value) =>
   /^\S+$/.test(value) || 'Informe um valor sem espaços.';
-const isYesNo = (value) =>
-  /^(s|sim|n|não|nao)$/i.test(value) || 'Responda s ou n.';
-const isYes = (value) => /^s/i.test(value);
 
 // The configuration, or a variable set in the shell, is the default shown.
 const SETTINGS = [
@@ -90,8 +87,7 @@ const SETTINGS = [
 ];
 
 function cancel() {
-  console.log('\nCancelado. Nada foi executado.');
-  process.exit(1);
+  throw new Cancelled('Cancelado.');
 }
 
 function checkDocument(file) {
@@ -162,29 +158,8 @@ async function chooseBranch(document, base, ask) {
 }
 
 async function main() {
-  const terminal = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  terminal.on('SIGINT', cancel);
-  const lines = terminal[Symbol.asyncIterator]();
-
-  /** Repeats the question until the answer is valid. Enter keeps the default. */
-  async function ask(question, fallback, validate) {
-    for (;;) {
-      terminal.setPrompt(`${question}${fallback ? ` [${fallback}]` : ''}: `);
-      terminal.prompt();
-      const { value, done } = await lines.next();
-      if (done) cancel();
-      const answer = value.trim() || fallback;
-      const result =
-        answer === '' && fallback === ''
-          ? validate(answer)
-          : answer && validate(answer);
-      if (result === true) return answer;
-      console.log(result || 'Este campo é obrigatório.');
-    }
-  }
+  const terminal = openTerminal();
+  const { ask } = terminal;
 
   console.log(`${helpText()}\n`);
   const document = await ask(
@@ -254,6 +229,8 @@ function print(settings) {
 try {
   process.exitCode = await main();
 } catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+  if (!(error instanceof Cancelled)) console.error(error.message);
+  else console.log('\nCancelado. Nada foi executado.');
+  // An open question would keep the process alive.
+  process.exit(1);
 }

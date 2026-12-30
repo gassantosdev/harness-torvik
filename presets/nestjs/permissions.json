@@ -1,0 +1,9 @@
+[
+  "Bash(npx jest:*)",
+  "Bash(npx prisma generate)",
+  "Bash(npx prisma validate)",
+  "Bash(npx prisma format)",
+  "WebFetch(domain:docs.nestjs.com)",
+  "WebFetch(domain:www.prisma.io)",
+  "WebFetch(domain:jestjs.io)"
+]

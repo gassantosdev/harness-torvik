@@ -10,7 +10,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 | 2 | Banco e retomada por etapa | 1 | concluída em 30/12 |
 | 3 | Cota | 2 | concluída em 30/12 |
 | 4 | Falha e menu | 2 | concluída em 30/12 |
-| 5 | Init, config e doctor | 1, 2 | pendente |
+| 5 | Init, config e doctor | 1, 2 | concluída em 30/12 |
 | 6 | Notificações | 2, 5 | pendente |
 | 7 | Validação real | 1 a 6 | pendente |
 
@@ -104,7 +104,7 @@ A aprovação é a linha `**Status:** aprovada` no topo do documento de fases (D
 | 5.5 Arquitetura válida para o agente e o revisor | As regras escolhidas aparecem nos dois pedidos |
 | 5.6 `torvik config` | Altera uma resposta sem mexer nas outras |
 | 5.7 `torvik doctor` | Acusa comando negado, ferramenta ausente, variável de produção e pasta não confiável, sem chamar o Claude |
-| 5.8 Trazer o `refinar-projeto` e os modelos | Os documentos gerados são aceitos pelo loop |
+| 5.8 Trazer o `refinar-projeto` e os modelos, como `vik refine` (D18) | Os documentos gerados são aceitos pelo loop |
 
 ## Etapa 6: notificações
 

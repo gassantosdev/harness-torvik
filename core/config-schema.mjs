@@ -2,6 +2,8 @@
 // returns what is wrong with it, as [path, message] pairs.
 import path from 'node:path';
 
+import { isArchitecture } from './architectures.mjs';
+
 const TYPE_NAMES = {
   string: 'texto',
   number: 'número',
@@ -107,7 +109,8 @@ const FIELDS = {
   version: count,
   projectId: word,
   preset: oneOf('nestjs', 'nextjs'),
-  architecture: line,
+  architecture: nullable(scalar('string', isArchitecture, 'use um nome da lista do `vik config`, ou um documento .md do projeto')),
+  personalData: flag,
   tasks: shape({ source: oneOf('files'), roadmap: projectPath }),
   git: shape({
     base: word,
