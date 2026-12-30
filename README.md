@@ -6,7 +6,7 @@ Harness para o Claude Code: executa um roadmap fase por fase, confere cada entre
 
 ## Instalação
 
-Na pasta deste repositório:
+Precisa do Node 22.19 ou mais novo. Na pasta deste repositório:
 
 ```bash
 npm link
@@ -19,7 +19,7 @@ Isso cria os comandos `vik` e `torvik`, que são o mesmo programa. São atalhos 
 - mover a pasta quebra o comando;
 - com `nvm`, vale só para a versão atual do Node: repita ao trocar.
 
-Para desfazer: `npm rm -g torvik`.
+Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torvik/`.
 
 ## Comandos
 

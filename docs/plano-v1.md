@@ -7,7 +7,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
 | 1 | Núcleo fora do projeto | — | concluída em 30/12 |
-| 2 | Banco e retomada por etapa | 1 | pendente |
+| 2 | Banco e retomada por etapa | 1 | em andamento (2.1 a 2.4 concluídas em 30/12) |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
 | 5 | Init, config e doctor | 1, 2 | pendente |
@@ -52,9 +52,9 @@ Interromper e rodar de novo continua do mesmo ponto.
 
 | Tarefa | Teste que comprova |
 |---|---|
-| 2.1 Criar o banco com migrações versionadas e definir a versão mínima do Node | Banco novo e banco de versão anterior chegam ao mesmo esquema |
+| 2.1 Criar o banco com migrações versionadas e definir a versão mínima do Node (D13) | Banco novo e banco de versão anterior chegam ao mesmo esquema |
 | 2.2 Tentar de novo quando o banco estiver ocupado | Quatro processos gravam ao mesmo tempo sem perder registro |
-| 2.3 Impedir duas execuções no mesmo projeto: feito na 1.6 com arquivo, passa para o banco | A segunda é recusada; a trava de um processo morto é liberada |
+| 2.3 Impedir duas execuções no mesmo projeto | A segunda é recusada; a trava de um processo morto é liberada |
 | 2.4 Gravar plano, tentativas, etapas e custos | O banco reflete uma execução completa, com aprovação e reprovação |
 | 2.5 Salvar o código incompleto num ponto próprio do Git, no lugar do `git stash` | Arquivos novos, alterados e apagados são restaurados; arquivos ignorados, como o `.env`, não entram |
 | 2.6 Retomar da etapa interrompida | Interromper na implementação, nas checagens e na revisão retoma em cada uma; se faltava a revisão, só ela roda |

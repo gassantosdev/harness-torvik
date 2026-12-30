@@ -40,6 +40,7 @@ AGENT_CMD=${RALPH_AGENT_CMD:-claude}
 FEEDBACK_LINES=80
 WATCH=$HARNESS/core/watch.mjs
 ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
+HISTORY_TOOL=$HARNESS/core/history.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
@@ -54,12 +55,21 @@ log() {
   printf '[ralph] %s\n' "$*"
 }
 
+# The database never stops a phase that is going well: Git knows what was delivered.
+save_history() {
+  [[ -n ${TORVIK_RUN_ID:-} ]] || return 0
+  node "$HISTORY_TOOL" "$@" || log "aviso: o banco não registrou esta etapa."
+}
+
 # event <type> [jq arguments...] <jq object with the other fields>
 event() {
-  local type=$1
+  local type=$1 line
   shift
-  jq -cn --arg type "$type" --argjson t "$(date +%s)" "${@:1:$#-1}" \
-    "{type: \$type, t: \$t} + ${!#}" >>"$RUN_DIR/events.jsonl"
+  line=$(jq -cn --arg type "$type" --argjson t "$(date +%s)" "${@:1:$#-1}" \
+    "{type: \$type, t: \$t} + ${!#}")
+  printf '%s\n' "$line" >>"$RUN_DIR/events.jsonl"
+  # The end has its own command, which also works before the first event.
+  [[ $type == end || $type == pause ]] || save_history event "$DOC" <<<"$line"
 }
 
 phase_event() {
@@ -71,8 +81,14 @@ check_event() {
   event check --argjson n "$1" --arg name "$2" --arg status "$3" '{n: $n, name: $name, status: $status}'
 }
 
+# rejected_event <phase> <checks|no-test|review> [file with the full reason]
+rejected_event() {
+  event rejected --argjson n "$1" --arg kind "$2" --arg file "${3:-}" '{n: $n, kind: $kind, file: $file}'
+}
+
 # Records the end of the run and prints the costs.
 finish_run() {
+  save_history end "${DOC:-}" "$1" "$2"
   [[ -n ${RUN_DIR:-} ]] || return 0
   event end --arg status "$1" --arg message "$2" '{status: $status, message: $message}'
   node "$WATCH" --costs --run "$RUN_DIR"
@@ -183,6 +199,12 @@ done
 
 mapfile -t PHASES < <(grep -oE '^## Fase [0-9]+' "$(doc_file)" | awk '{print $3}')
 ((${#PHASES[@]} > 0)) || die "o documento não tem fases ('## Fase N')."
+
+# `vik` and the roadmap register the run before calling this script.
+if ((!PLAN_ONLY)) && [[ -z ${TORVIK_RUN_ID:-} ]]; then
+  TORVIK_RUN_ID=$(node "$HISTORY_TOOL" start $$ "$DOC") || fatal "não consegui registrar a execução no banco."
+  export TORVIK_RUN_ID
+fi
 
 # Passed inline: the project keeps its own .claude, and no copy of these rules
 # stays where the agent could change it.
@@ -376,8 +398,6 @@ harness_hash() {
       find .claude .harness torvik.config.json "$HARNESS"/{bin,core,claude,notify,presets} -type f 2>/dev/null
       printf '%s\n' "$DOC"
       [[ ! -f $ROADMAP ]] || printf '%s\n' "$ROADMAP"
-      # The record of this execution, when `vik` started it.
-      [[ ! -f ${TORVIK_RECORD:-} ]] || printf '%s\n' "$TORVIK_RECORD"
     } | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
   } | sha256sum
 }
@@ -420,11 +440,15 @@ check_guards() {
 
 # --- agent and checks ---------------------------------------------------------
 
-record_cost() {
-  local out=$1 role=$2 attempt=$3 seconds=$4 usd
+# record_session <output> <role> <attempt> <seconds> <pass|fail> <stream>
+record_session() {
+  local out=$1 role=$2 attempt=$3 seconds=$4 usd session
   usd=$(jq -r '.total_cost_usd // empty' "$out" 2>/dev/null)
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$DOC" "$(basename "$RUN_DIR")" "$PHASE_N" \
     "$role" "$attempt" "$usd" "$((seconds * 1000))" "$BUDGET_ID" >>.ralph/costs.tsv
+  session=$(jq -r '.session_id // empty' "$out" 2>/dev/null)
+  event session --argjson n "$PHASE_N" --arg role "$role" --arg status "$5" --arg usd "$usd" --arg session "$session" --arg file "$6" \
+    '{n: $n, role: $role, status: $status, usd: $usd, session: $session, file: $file}'
 }
 
 # What is left of the budget of this execution; stops when nothing is.
@@ -444,7 +468,7 @@ wait_if_paused() {
 
 # run_agent <output> <role> <attempt> <prompt> [extra claude arguments...]
 run_agent() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks=''
+  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks='' history outcome=pass
   local -a budget=()
   shift 4
   # For the Stop hook. The reviewer changes nothing: it has nothing to check.
@@ -457,6 +481,8 @@ run_agent() {
   stream=${out%.json}.stream.jsonl
   : >"$stream"
   event stream --argjson n "$PHASE_N" --arg role "$role" --arg file "$stream" '{n: $n, role: $role, file: $file}'
+  # Nothing else writes about this project while the session is open.
+  history=$(node "$HISTORY_TOOL" fingerprint 2>/dev/null)
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
   RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks \
@@ -473,12 +499,14 @@ run_agent() {
   wait "$AGENT_PID"
   status=$?
   AGENT_PID=''
+  [[ $(node "$HISTORY_TOOL" fingerprint 2>/dev/null) == "$history" ]] || die "o banco do Torvik foi alterado durante a sessão."
   # The last "result" event is the answer; a fake agent may print a bare object.
   jq -cR 'fromjson? | select(.type? == "result")' "$stream" | tail -n 1 >"$out"
   [[ -s $out ]] || tail -n 1 "$stream" >"$out"
-  record_cost "$out" "$role" "$attempt" "$(($(date +%s) - started))"
+  if ((status != 0)) || [[ $(jq -r '.is_error // false' "$out" 2>/dev/null) != false ]]; then outcome=fail; fi
+  record_session "$out" "$role" "$attempt" "$(($(date +%s) - started))" "$outcome" "$stream"
   ((status != 124)) || die "a execução passou do limite de $TIMEOUT."
-  if ((status != 0)) || [[ $(jq -r '.is_error // false' "$out" 2>/dev/null) != false ]]; then
+  if [[ $outcome == fail ]]; then
     local message
     message=$(jq -r '.result // empty' "$out" 2>/dev/null)
     fatal "o agente encerrou com erro (cota, API ou limite): ${message:-$(tail -n 5 "$out.err")}"
@@ -616,11 +644,13 @@ $feedback"
     log "Fase $n: conferindo."
     if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md"; then
       feedback=$(cat "$RUN_DIR/fase-$n-checagens-$attempt.md")
+      rejected_event "$n" checks "$RUN_DIR/fase-$n-checagens-$attempt.md"
       log "Fase $n: checagens falharam."
       continue
     fi
     if ! has_new_test "$n"; then
       feedback='Não há teste novo ou alterado que comprove a fase.'
+      rejected_event "$n" no-test
       log "Fase $n: sem teste."
       continue
     fi
@@ -635,6 +665,7 @@ $feedback"
     if [[ $verdict != APROVADO ]]; then
       check_event "$n" revisor fail
       feedback=$(jq -r '.result // empty' "$result")
+      rejected_event "$n" review "$result"
       log "Fase $n: reprovada pelo reviewer."
       continue
     fi

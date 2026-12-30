@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { findExecution, LOG_FILE, PAUSE_FILE, requestStop, setPaused } from './execution.mjs';
+import { failedCommands, reviewReasons } from './reasons.mjs';
 
 const VERSION = '1.0.0';
 const AUTHOR = 'Gleydson Santos';
@@ -66,37 +67,27 @@ function currentRunDir() {
   return runArg ?? readText('.ralph/current').trim();
 }
 
-/** The reviewer numbers each problem in a bold title: "**1. ...**". */
-function reviewReasons(file) {
-  let result = '';
+function reviewResult(file) {
   try {
-    result = String(JSON.parse(readText(file)).result ?? '');
+    return String(JSON.parse(readText(file)).result ?? '');
   } catch {
     // Missing or cut file: the panel says there is no reason.
+    return '';
   }
-  const titles = [...result.matchAll(/^\*\*\s*\d+\.\s*(.+?)\*\*\s*$/gm)].map(
-    ([, title]) => title,
-  );
-  if (titles.length > 0) return titles;
-  const first = result
-    .split('\n')
-    .map((line) => line.trim())
-    .find((line) => line && line !== 'REPROVADO');
-  return [first ?? 'sem motivo informado'];
 }
 
 /** Why one attempt was rejected, from the files loop.sh wrote for it. */
 function rejectionReasons(runDir, n, attempt, checks) {
   if (checks.revisor === 'fail') {
     const file = path.join(runDir, `fase-${n}-revisao-${attempt}.json`);
-    return reviewReasons(file).map((reason) => `revisor: ${reason}`);
+    return reviewReasons(reviewResult(file)).map((reason) => `revisor: ${reason}`);
   }
   const report = readText(
     path.join(runDir, `fase-${n}-checagens-${attempt}.md`),
   );
-  const commands = [...report.matchAll(/^### Falhou: (.+)$/gm)];
+  const commands = failedCommands(report);
   if (commands.length > 0)
-    return commands.map(([, command]) => `checagem: ${command} falhou`);
+    return commands.map((command) => `checagem: ${command} falhou`);
   return Object.entries(checks)
     .filter(([, status]) => status === 'fail')
     .map(([name]) => `checagem: ${name} falhou`);

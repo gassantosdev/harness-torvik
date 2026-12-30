@@ -31,7 +31,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | Campo | Para que serve |
 |---|---|
 | `version` | Formato do arquivo, para conversão futura |
-| `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar |
+| `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar. Cada projeto precisa do seu |
 | `preset`, `architecture` | Padrões e regras que valem para o agente e o revisor |
 | `git.branch` | Nome da branch de cada funcionalidade; `{feature}` é o nome do documento de fases. Não troque com uma funcionalidade em andamento: a branch antiga não seria encontrada |
 | `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
@@ -41,7 +41,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
 
-O agente também não usa o comando `vik` nem acessa a pasta de instalação, o banco e o registro das execuções. Isso não se configura.
+O agente também não usa o comando `vik` nem acessa a pasta de instalação nem o banco. Isso não se configura.
 
 O `protect` só acrescenta: os bloqueios do harness valem mesmo com ele vazio.
 
@@ -99,7 +99,7 @@ Modo rápido: tipo do projeto, arquitetura, checagens, tarefas e notificação. 
 
 ## Banco
 
-`~/.local/share/torvik/torvik.db`, com acesso só do usuário.
+`~/.local/share/torvik/torvik.db`, com acesso só do usuário. As tabelas `recipients` e `events`, a especificação congelada, o ID externo, a orientação e a referência do código incompleto entram nas etapas que os usam (D13).
 
 | Tabela | Guarda |
 |---|---|

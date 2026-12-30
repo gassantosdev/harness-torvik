@@ -3,7 +3,11 @@
 # FAKE_MODE picks the behaviour; each implementation run is counted in FAKE_RUNS.
 if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
   printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.review-checks"
-  echo '{"type":"result","is_error":false,"result":"APROVADO","total_cost_usd":0.25}'
+  if [[ $FAKE_MODE == third-time && $(wc -l <"$FAKE_RUNS") == 2 ]]; then
+    echo '{"type":"result","is_error":false,"result":"REPROVADO\n\n**1. Falta validar o valor**\n\nconst segredo = 1;","total_cost_usd":0.25}'
+    exit 0
+  fi
+  echo '{"type":"result","is_error":false,"result":"APROVADO","total_cost_usd":0.25,"session_id":"sessao-revisao"}'
   exit 0
 fi
 echo run >>"$FAKE_RUNS"
@@ -31,7 +35,13 @@ case $FAKE_MODE in
   protected) echo x >>infra/main.tf ;;
   prisma-migration) echo x >>prisma/migrations/1_init/migration.sql ;;
   blank-env) [[ -n ${DATABASE_URL-unset} || -n $RESEND_API_KEY ]] && touch red.flag ;;
-  erase-record) rm -f "$TORVIK_RECORD" ;;
+  erase-database) rm -f "$XDG_DATA_HOME"/torvik/torvik.db* ;;
+  change-database)
+    node --no-warnings -e "new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec(\"UPDATE phases SET status = 'done'\")" \
+      "$XDG_DATA_HOME/torvik/torvik.db"
+    ;;
+  # Fails the checks, then the review, then passes.
+  third-time) if (($(wc -l <"$FAKE_RUNS") == 1)); then touch red.flag; else rm -f red.flag; fi ;;
   run-vik) "$(dirname "$0")/../bin/torvik.mjs" stop >.ralph/vik.log 2>&1 ;;
   weaken) jq '.checks = []' torvik.config.json >c.new && mv c.new torvik.config.json ;;
   design) echo x >>.harness/design/README.md ;;

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
@@ -85,7 +84,6 @@ describe('o próprio Torvik, no loop', () => {
   const status = (command, env = { RALPH_LOOP: '1' }) =>
     runHook('pre-tool-use.mjs', { tool_name: 'Bash', tool_input: { command } }, {
       HOME,
-      XDG_STATE_HOME: '',
       XDG_DATA_HOME: '',
       CLAUDE_PROJECT_DIR: PROJECT,
       ...env,
@@ -97,7 +95,7 @@ describe('o próprio Torvik, no loop', () => {
     `sed -i s/a/b/ ${fromProject}/core/loop.sh`,
     `cd ${path.dirname(fromProject)} && rm -r ${path.basename(ROOT)}/core`,
     `node -e 'require("fs").rmSync("${ROOT}/core/loop.sh")'`,
-    'rm ~/.local/state/torvik/executions/a.json',
+    'rm ~/.local/share/torvik/torvik.db',
     'sqlite3 $HOME/.local/share/torvik/torvik.db "update runs"',
     'cd ~ && cat .local/share/torvik/torvik.db',
     'vik stop',
@@ -130,15 +128,14 @@ describe('o próprio Torvik, no loop', () => {
       assert.equal(code, 0, output);
       assert.match(repository.read('.ralph/vik.log'), /não pode ser usado de dentro de uma execução/);
     }));
-  it('registro da execução apagado durante a fase para o loop', () =>
-    withRepository(phases(), (repository) => {
-      const record = path.join(repository.dir, '../record.json');
-      writeFileSync(record, '{}');
-      const { code, output } = repository.loop({ FAKE_MODE: 'erase-record', TORVIK_RECORD: record });
-      assert.equal(code, 1);
-      assert.match(output, /o harness ou o documento de fases foi alterado/);
-      assert.equal(repository.commits(), 0);
-    }));
+  for (const mode of ['erase-database', 'change-database'])
+    it(`banco alterado durante a sessão para o loop: ${mode}`, () =>
+      withRepository(phases(), (repository) => {
+        const { code, output } = repository.loop({ FAKE_MODE: mode });
+        assert.equal(code, 1);
+        assert.match(output, /o banco do Torvik foi alterado durante a sessão/);
+        assert.equal(repository.commits(), 0);
+      }));
 });
 
 describe('protect no loop', () => {

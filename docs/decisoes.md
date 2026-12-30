@@ -114,8 +114,19 @@ Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valend
 - A execução é separada do painel. Fechar o painel ou o terminal não a interrompe.
 - Uma por projeto. Projetos diferentes rodam ao mesmo tempo e dividem a cota.
 - `vik ps` lista todas, com funcionalidade, fase e percentual da entrega.
-- O registro fica em `~/.local/state/torvik/executions`, até o banco da etapa 2 assumir.
+- O registro e a trava ficam no banco (D13).
 - A orientação ao agente depois de uma falha (D4) será feita nesse mesmo painel.
+
+## D13. O que o banco guarda e quando ele para o loop
+
+Decidido em 30/12/2026, na etapa 2.
+
+- **Node 22.19 ou mais novo.** O SQLite vem no próprio Node, sem dependência. Testado no 22.19 e no 26.15.
+- **Migrações** em `core/migrations`, numeradas. Uma já publicada não muda: cria-se outra. Cada tabela ou coluna entra na tarefa que a usa.
+- **Motivo da reprovação:** o banco guarda o resumo, com os comandos que falharam ou os títulos do revisor. O texto completo pode citar código e fica no `.ralph/` do projeto; o banco guarda o caminho.
+- **Banco fora do ar no começo:** a execução não inicia, antes de gastar cota. **No meio:** o log avisa e a fase continua, porque quem decide a entrega é o Git (D3).
+- **Banco alterado durante uma sessão do agente:** o loop para. A comparação olha só o projeto, porque os outros gravam ao mesmo tempo.
+- **`projectId`:** acompanha o projeto se a pasta mudar de lugar. Duas pastas com o mesmo ID são recusadas.
 
 ## Para o futuro
 
@@ -126,5 +137,5 @@ Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valend
 
 ## Aprovações
 
-Aprovado: decisões D1 a D12, configuração e tabelas.
+Aprovado: decisões D1 a D13, configuração e tabelas.
 Etapa 1 do [plano](plano-v1.md) concluída. Próxima: etapa 2.

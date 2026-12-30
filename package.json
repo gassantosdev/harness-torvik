@@ -7,6 +7,9 @@
     "vik": "bin/torvik.mjs",
     "torvik": "bin/torvik.mjs"
   },
+  "engines": {
+    "node": ">=22.19"
+  },
   "scripts": {
     "test": "node --test --test-concurrency=4 tests/*.harness.mjs"
   }

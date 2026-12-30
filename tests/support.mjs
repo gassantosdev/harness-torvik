@@ -46,7 +46,7 @@ export function createRepository(files) {
   const base = mkdtempSync(path.join(tmpdir(), 'harness-test-'));
   const dir = path.join(base, 'repository');
   const runs = path.join(base, 'agent-runs');
-  const stateEnv = { XDG_STATE_HOME: path.join(base, 'state') };
+  const dataEnv = { XDG_DATA_HOME: path.join(base, 'data') };
   const git = (...args) =>
     execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
   const write = (file, content) => {
@@ -88,7 +88,7 @@ export function createRepository(files) {
         RALPH_NOTIFY_CMD: '',
         FAKE_RUNS: runs,
         FAKE_MODE: 'pass',
-        ...stateEnv,
+        ...dataEnv,
         ...env,
       },
     });
@@ -98,10 +98,11 @@ export function createRepository(files) {
   return {
     dir,
     /** The environment of the commands, for a process the test starts itself. */
-    env: () => ({ ...cleanEnv(), RALPH_AGENT_CMD: FAKE_AGENT, RALPH_NOTIFY_CMD: '', FAKE_RUNS: runs, FAKE_MODE: 'pass', ...stateEnv }),
+    env: () => ({ ...cleanEnv(), RALPH_AGENT_CMD: FAKE_AGENT, RALPH_NOTIFY_CMD: '', FAKE_RUNS: runs, FAKE_MODE: 'pass', ...dataEnv }),
     /** `vik`, from a folder of the project. */
     vik: (args, env = {}, folder = '.') =>
       execute(process.execPath, [path.join(ROOT, 'bin/torvik.mjs'), ...args], env, undefined, folder),
+    database: path.join(dataEnv.XDG_DATA_HOME, 'torvik/torvik.db'),
     git,
     write,
     read: (file) => readFileSync(path.join(dir, file), 'utf8'),

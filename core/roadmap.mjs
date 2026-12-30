@@ -20,7 +20,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { applyConfig, loadConfig } from './config.mjs';
+import { saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
+import { claimRun, endRun } from './runs.mjs';
 
 const LOOP = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -226,7 +228,8 @@ function createState(roadmap, rows, base) {
   const features = [];
   for (const row of rows) {
     const info = inspect(row, base);
-    if (info.state === 'merged' || info.state === 'delivered') continue;
+    row.isDelivered = info.state === 'merged' || info.state === 'delivered';
+    if (row.isDelivered) continue;
     row.tasks = tasksPerPhase(readFileSync(row.doc, 'utf8'));
     features.push({
       name: row.name,
@@ -239,7 +242,25 @@ function createState(roadmap, rows, base) {
   return { startedAt: Date.now() / 1000, features };
 }
 
-function runRoadmap(roadmap, extraArgs) {
+/** Git knows what was delivered: without the database the roadmap goes on. */
+function tryToSave(action) {
+  try {
+    action();
+  } catch (error) {
+    console.error(`[roadmap] aviso: o banco não registrou esta etapa: ${error.message}`);
+  }
+}
+
+const planOf = (rows) =>
+  rows.map(({ doc, name, number, deps, isDelivered }) => ({
+    doc: originalOf(doc),
+    name,
+    position: number,
+    deps,
+    status: isDelivered ? 'done' : 'waiting',
+  }));
+
+function runRoadmap(roadmap, extraArgs, runId) {
   const base = process.env.RALPH_BASE_BRANCH;
   isolate(loadConfig());
   if (git('status', '--porcelain').trim() !== '') {
@@ -262,7 +283,9 @@ function runRoadmap(roadmap, extraArgs) {
     const feature = state.features.find(({ doc }) => doc === row.doc);
     if (feature) Object.assign(feature, changes);
     writeFileSync(STATE, JSON.stringify(state));
+    if (changes.status) tryToSave(() => saveFeatureStatus(runId, originalOf(row.doc), changes.status));
   };
+  tryToSave(() => savePlan(runId, planOf(rows)));
   writeFileSync(STATE, JSON.stringify(state));
   for (const row of rows) {
     const info = inspect(row, base);
@@ -298,6 +321,7 @@ function runRoadmap(roadmap, extraArgs) {
       );
     if (!parent) {
       blocked.add(row.number);
+      saveState(row, { status: 'blocked' });
       console.log(
         `[roadmap] ${row.name}: faça o merge das dependências antes.`,
       );
@@ -312,6 +336,7 @@ function runRoadmap(roadmap, extraArgs) {
       env: {
         ...process.env,
         RALPH_IN_ROADMAP: '1',
+        TORVIK_RUN_ID: String(runId),
         RALPH_BASE_BRANCH: parent,
         RALPH_BRANCH: 'base',
         RALPH_ROADMAP: roadmap,
@@ -351,6 +376,22 @@ function runRoadmap(roadmap, extraArgs) {
       '[roadmap] Execução interrompida. Rode de novo para continuar.',
     );
   return failed.size > 0 || blocked.size > 0 ? 1 : 0;
+}
+
+/** `vik` registers the run before calling this script. */
+function runRegistered(roadmap, extraArgs) {
+  const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
+  let end = ['failure', 'O roadmap parou com um erro.'];
+  try {
+    const code = runRoadmap(roadmap, extraArgs, runId);
+    end = code === 0 ? ['success', 'Roadmap concluído.'] : ['failure', 'O roadmap terminou com pendências.'];
+    return code;
+  } catch (error) {
+    end = ['failure', error.message];
+    throw error;
+  } finally {
+    tryToSave(() => endRun(runId, ...end));
+  }
 }
 
 // --- records written by the loop ----------------------------------------------
@@ -512,7 +553,7 @@ function main([command, ...args]) {
     return 0;
   }
   if (command === 'run') {
-    return runRoadmap(
+    return runRegistered(
       relative,
       args.filter((arg) => arg === '--pr'),
     );
