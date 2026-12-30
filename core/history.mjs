@@ -254,6 +254,7 @@ function fingerprint(runId) {
   const ofPhases = `WHERE phase_id IN (SELECT id FROM phases ${ofFeatures})`;
   const filters = {
     projects: 'WHERE id = ?',
+    recipients: ofProject,
     runs: ofProject,
     features: ofProject,
     phases: ofFeatures,

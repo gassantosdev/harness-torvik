@@ -128,6 +128,17 @@ describe('vik init', () => {
       assert.match(output, /limits\.attempts: informe um número inteiro/);
     }));
 
+  it('oferece os avisos no fim, e desistir deles não desfaz nada', () => {
+    for (const [answers, message] of [[['s', '1', '123456789012345678', '1'], /Cadastrado: Discord …5678/], [['s', '1'], /Próximo passo/]])
+      withProject(NEXT, (project) => {
+        const { code, output } = project.vik(['init'], [...QUICK_NEXT, ...answers]);
+        assert.equal(code, 0, output);
+        assert.match(output, message);
+        assert.ok(project.has('torvik.config.json'));
+        assert.ok(!project.read('torvik.config.json').includes('123456789012345678'));
+      });
+  });
+
   it('cancelar ou recusar no fim não grava nada', () => {
     for (const answers of [['', ''], [...QUICK_NEXT.slice(0, -1), 'n']])
       withProject(NEXT, (project) => {

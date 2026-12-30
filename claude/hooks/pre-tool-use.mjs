@@ -17,6 +17,7 @@ const HARNESS_DIR = path.resolve(import.meta.dirname, '../..');
 const OUTSIDE_PATHS = [
   ...(HARNESS_DIR === path.resolve(PROJECT_DIR) ? [] : [HARNESS_DIR]),
   path.join(process.env.XDG_DATA_HOME || path.join(homedir(), '.local/share'), 'torvik'),
+  path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config'), 'torvik'),
 ];
 const GENERATED_DIRS = ['dist', 'coverage', '.next', 'test-results', 'playwright-report'];
 // The harness tests and the design are protected too: the loop must not change

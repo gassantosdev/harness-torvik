@@ -12,6 +12,7 @@ import { askQuestion, isAsked, QUESTIONS, showValue, suggestionOf, valueAt, with
 import { CONFIG_FILE, parseConfig } from './config.mjs';
 import { detectProject, suggestSkills } from './detect.mjs';
 import { printReport } from './doctor.mjs';
+import { register } from './notify.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 
 const BASE_DIR = path.resolve(import.meta.dirname, '../presets/base');
@@ -90,6 +91,16 @@ function commitBase(config, files) {
   return true;
 }
 
+/** After everything is written: giving up here undoes nothing. */
+async function offerNotifications(ask) {
+  try {
+    if (isYes(await ask('Receber avisos por Discord, Telegram ou WhatsApp? (s/n)', 'n', isYesNo))) await register(ask, root);
+  } catch (error) {
+    if (!(error instanceof Cancelled)) throw error;
+  }
+  console.log('');
+}
+
 async function main() {
   const detected = detectProject(root);
   refuse(detected);
@@ -109,7 +120,6 @@ async function main() {
   for (const question of QUESTIONS) console.log(`  ${question.name.padEnd(24)} ${showValue(question, config)}`);
   if (!hasCommit) console.log(`\nTambém vou ${hasGit ? '' : 'criar o repositório Git e '}fazer o primeiro commit.`);
   if (!isYes(await terminal.ask('\nGravar? (s/n)', 's', isYesNo))) throw new Cancelled('Cancelado.');
-  terminal.close();
 
   if (!hasGit) git('init', '-q', '-b', config.git?.base ?? 'main');
   writeFileSync(CONFIG_FILE, `${JSON.stringify(config, null, 2)}\n`);
@@ -120,6 +130,7 @@ async function main() {
   const skills = suggestSkills(config.preset, detected.skills);
   if (skills.length > 0)
     console.log(`Skills suas que combinam com o projeto: ${skills.join(', ')}.\nPara o agente usar, copie de ~/.claude/skills para .claude/skills.\n`);
+  await offerNotifications(terminal.ask);
   printReport(root);
   console.log('\nPróximo passo:');
   if (detected.isEmpty) console.log('  Confira o fases-base.md e aprove com "**Status:** aprovada" no topo.');

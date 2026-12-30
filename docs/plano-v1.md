@@ -11,7 +11,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 | 3 | Cota | 2 | concluída em 30/12 |
 | 4 | Falha e menu | 2 | concluída em 30/12 |
 | 5 | Init, config e doctor | 1, 2 | concluída em 30/12 |
-| 6 | Notificações | 2, 5 | pendente |
+| 6 | Notificações | 2, 5 | em conferência: falta testar cada canal |
 | 7 | Validação real | 1 a 6 | pendente |
 
 ## Estrutura do repositório

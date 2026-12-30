@@ -21,8 +21,8 @@
 #   RALPH_BRANCH_FORMAT name of the branches, with {feature} for the phases file name
 #   RALPH_BRANCH        on a branch of another work: base (new branch from the base),
 #                       current (new branch from here) or here (use this branch)
-#   RALPH_NOTIFY_CMD    called per phase and at the end as: cmd <phase|success|failure> <title> [details]
-#                       (default: notify/webhook.sh; set empty to disable)
+#   RALPH_NOTIFY_CMD    called as: cmd <type>, with the event in JSON on stdin, in
+#                       place of the webhook. Empty turns the notifications off
 #   RALPH_ROADMAP       roadmap updated with the status
 #   RALPH_OPEN_PR=1     same as --pr
 #   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
@@ -48,14 +48,14 @@ HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
 QUOTA_TOOL=$HARNESS/core/quota.mjs
-NOTIFIER_TOOL=$HARNESS/core/notifier.mjs
+NOTIFICATION_TOOL=$HARNESS/core/notifications.mjs
+WEBHOOK_TOOL=$HARNESS/core/webhook.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
 ISOLATION_TOOL=$HARNESS/core/isolation.mjs
 DETECT_TOOL=$HARNESS/core/detect.mjs
 LOCAL_ENV_TOOL=$HARNESS/core/local-env.mjs
-NOTIFY_CMD=${RALPH_NOTIFY_CMD-$HARNESS/notify/webhook.sh}
 # Errors that would hit every feature of a roadmap: quota, budget, install.
 FATAL=0
 
@@ -123,9 +123,11 @@ feature_name() {
   basename "$DOC" .md | sed 's/^fases-//'
 }
 
+# notify <type> [message]. The roadmap itself tells the end of a feature.
 notify() {
-  [[ -n ${NOTIFY_CMD:-} ]] || return 0
-  "$NOTIFY_CMD" "$1" "$2" "${3:-}" || log "aviso: a notificação falhou."
+  [[ -n ${TORVIK_RUN_ID:-} ]] || return 0
+  [[ $1 != run.* || ${RALPH_IN_ROADMAP:-} != 1 ]] || return 0
+  node "$NOTIFICATION_TOOL" "$@"
 }
 
 die() {
@@ -135,7 +137,8 @@ die() {
   finish_run failure "$*"
   log "PAROU: $*" >&2
   [[ -n ${RUN_DIR:-} ]] && log "Logs em $RUN_DIR" >&2
-  notify failure "$*" "$(feature_name)"
+  # Who stopped it already knows.
+  [[ $IS_STOPPED == 1 ]] || notify run.failed "$(feature_name): $*"
   [[ $FATAL == 1 && ${RALPH_IN_ROADMAP:-} == 1 ]] && exit 3
   exit 1
 }
@@ -148,8 +151,10 @@ fatal() {
 # Ctrl+C. The agent runs under `timeout`, in its own process group, so the
 # terminal signal never reaches it: the loop has to stop it.
 AGENT_PID=''
+IS_STOPPED=0
 interrupt() {
   trap '' INT TERM
+  IS_STOPPED=1
   if [[ -n $AGENT_PID ]]; then
     kill "$AGENT_PID" 2>/dev/null
     wait "$AGENT_PID" 2>/dev/null
@@ -551,7 +556,7 @@ approved_evals() {
 harness_hash() {
   {
     {
-      find .claude .harness torvik.config.json "$HARNESS"/{bin,core,claude,notify,presets} -type f 2>/dev/null
+      find .claude .harness torvik.config.json "$HARNESS"/{bin,core,claude,presets} -type f 2>/dev/null
     } | grep -vxF -e "$DOC" -e "$ROADMAP" | grep -v "^$(dirname "$ROADMAP")/fases-[^/]*\.md$" | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
   } | sha256sum
 }
@@ -983,7 +988,8 @@ run_phase() {
     check_event "$n" revisor pass
 
     commit_phase "$n"
-    notify phase "Fase $n de ${#PHASES[@]}: $(phase_title "$n")" "$(feature_name)"
+    # After the last one comes the end of the feature.
+    is_last_phase "$n" || notify phase.completed
     return 0
   done
   die "a fase $n falhou $MAX_ATTEMPTS vezes. O código ficou guardado."
@@ -1070,7 +1076,7 @@ open_pull_request() {
 printf '%s\n' "$RUN_DIR" >.ralph/current
 # The roadmap says it once, for every feature.
 if [[ ${RALPH_IN_ROADMAP:-} != 1 ]]; then
-  warning=$(node "$NOTIFIER_TOOL")
+  warning=$(node "$WEBHOOK_TOOL")
   [[ -z $warning ]] || log "aviso: $warning"
 fi
 phases=$(node "$DOCUMENT_TOOL" "$(doc_file)") || die "não consegui ler as fases do documento."
@@ -1104,4 +1110,4 @@ describe_branch
 ((OPEN_PR == 0)) || open_pull_request
 
 log "Concluído: ${#PHASES[@]} fases."
-notify success "Concluído: ${#PHASES[@]} fases." "$(feature_name)"
+notify run.completed "$(feature_name) entregue"

@@ -9,10 +9,10 @@ import { existsSync } from 'node:fs';
 
 import { findExecution, LOG_FILE, PAUSE_FILE, requestStop, retryExecution, setPaused } from './execution.mjs';
 import { drawFrame, preparingFrame } from './frame.mjs';
-import { notificationWarning } from './notifier.mjs';
 import { PanelMenu } from './panel-menu.mjs';
 import { readIfExists, readProgress } from './progress.mjs';
 import { answerQuestion, cancelCountdown } from './questions.mjs';
+import { notificationWarning } from './webhook.mjs';
 
 const TICK_MS = 120;
 const RELOAD_MS = 1000;

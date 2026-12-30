@@ -131,6 +131,7 @@ const HANDLERS = {
     return runScript('init.mjs', args, findRoot() ?? process.cwd());
   },
   config: () => runScript('configure.mjs', [], requireRoot()),
+  notify: () => runScript('notify.mjs', [], requireRoot()),
   doctor: () => runScript('doctor.mjs', [], requireRoot()),
   refine: (args) => refine(requireRoot(), args.join(' ')),
   run,

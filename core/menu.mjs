@@ -24,7 +24,6 @@ const SCRIPT = path.join(
 );
 
 const ROADMAP_RUNNER = path.join(path.dirname(SCRIPT), 'roadmap.mjs');
-const NOTIFIER = path.join(path.dirname(SCRIPT), '../notify/webhook.sh');
 
 const isText = (value) =>
   /^\S+$/.test(value) || 'Informe um valor sem espaços.';
@@ -62,12 +61,6 @@ const SETTINGS = [
     label: 'Branch de destino do PR',
     value: process.env.RALPH_BASE_BRANCH,
     validate: isText,
-  },
-  {
-    env: 'RALPH_NOTIFY_CMD',
-    label: 'Comando de notificação (por fase e no fim)',
-    value: process.env.RALPH_NOTIFY_CMD || NOTIFIER,
-    validate: () => true,
   },
   {
     env: 'RALPH_MAX_COST',
