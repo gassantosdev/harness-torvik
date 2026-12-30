@@ -12,11 +12,12 @@ import { loadConfig, toMs } from './config.mjs';
 import { isApproved, originalOf, parsePhases, specPaths } from './document.mjs';
 import { featureReason, saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
-import { notificationWarning } from './notifier.mjs';
+import { notify } from './notifications.mjs';
 import { ask } from './questions.mjs';
 import { collect, unfinishedMigrations } from './resume.mjs';
 import { chooseParent, committedPhases, inspect, loadRoadmap, statusTable } from './roadmap-index.mjs';
 import { claimRun, endRun, STOPPED_BY_USER } from './runs.mjs';
+import { notificationWarning } from './webhook.mjs';
 import { clean, committedSince, git, isDirty, saveWork, setAside, tryGit, uncommitted } from './workpoint.mjs';
 
 const LOOP = path.join(import.meta.dirname, 'loop.sh');
@@ -188,15 +189,21 @@ class RoadmapRun {
   }
 
   async ask(row, question, isSettled) {
+    const doc = originalOf(row.doc);
+    const message = tryToSave(() => featureReason(this.runId, doc));
+    // Not awaited: the countdown and the keys must not wait for the network.
+    const notified = notify(this.runId, 'answer.waiting', { doc, kind: question.kind, message, until: Date.now() + this.countdownMs });
     try {
       return await ask(
         this.runId,
-        { doc: originalOf(row.doc), countdownMs: this.countdownMs, ...question },
+        { doc, countdownMs: this.countdownMs, ...question },
         { isSettled, isInterrupted: () => this.isInterrupted },
       );
     } catch (error) {
       log(`aviso: não consegui perguntar, seguindo sem resposta: ${error.message}`);
       return { answer: 'none' };
+    } finally {
+      await notified;
     }
   }
 
@@ -234,6 +241,7 @@ class RoadmapRun {
         this.saveStatus(row, 'done');
         this.keepBranch(row, git(['branch', '--show-current']));
         this.failedInRow = 0;
+        await notify(this.runId, 'feature.completed', { doc: originalOf(row.doc) });
         return;
       }
       // Everything is saved before anybody is asked.
@@ -349,12 +357,18 @@ class RoadmapRun {
   }
 }
 
+const notifyEnd = (runId, [status, message], run) =>
+  status === 'success'
+    ? notify(runId, 'run.completed', { message: `Roadmap concluído: ${run.settled.size} funcionalidade${run.settled.size === 1 ? '' : 's'}` })
+    : notify(runId, 'run.failed', { message });
+
 /** `vik` registers the run before calling the script. */
 export async function runRegistered(roadmap, extraArgs) {
   const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
   let end = ['failure', 'O roadmap parou com um erro.'];
+  let run = null;
   try {
-    const run = new RoadmapRun(roadmap, extraArgs, runId);
+    run = new RoadmapRun(roadmap, extraArgs, runId);
     // It reaches loop.sh too: wait for it, so that the summary is still printed.
     process.on('SIGINT', () => (run.isInterrupted = true));
     const problem = await run.run();
@@ -365,5 +379,7 @@ export async function runRegistered(roadmap, extraArgs) {
     throw error;
   } finally {
     tryToSave(() => endRun(runId, ...end));
+    // The signal may still be waiting behind the loop: the message also tells.
+    if (!run?.isInterrupted && !end[1].includes(STOPPED_BY_USER)) await notifyEnd(runId, end, run);
   }
 }

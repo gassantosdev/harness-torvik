@@ -104,7 +104,7 @@ const usesProjectId = (root, projectId) => {
 };
 
 /** The ID follows the project when its folder moves, but two folders can't share it. */
-function saveProject(db, projectId, root) {
+export function saveProject(db, projectId, root) {
   const known = db.prepare('SELECT root FROM projects WHERE id = ?').get(projectId);
   if (known && known.root !== root && usesProjectId(known.root, projectId))
     throw new Error(`O projectId "${projectId}" já é usado em ${known.root}. Troque o deste projeto no torvik.config.json.`);

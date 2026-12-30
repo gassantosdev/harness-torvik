@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadConfig, toMs } from './config.mjs';
+import { notify } from './notifications.mjs';
 import { setWaiting } from './runs.mjs';
 
 const USAGE_FILE = '.ralph/limits.json';
@@ -96,6 +97,7 @@ async function recover(stream, model) {
       throw new Error(`a cota só volta em ${dateOf(last.until)}, além da espera máxima de ${maxWait} (onQuota.maxWait). Está tudo salvo.`);
     const target = Math.max(last.until ?? 0, Date.now()) + RETRY_MS;
     console.log(`Sem cota. Nova tentativa às ${timeOf(target)}.`);
+    if (attempt === 1) await notify(Number(process.env.TORVIK_RUN_ID), 'quota.waiting', { until: target });
     await waitUntil(target);
     answer = probe(model);
     if (answer.hasAnswer) return console.log('A cota voltou.');
@@ -110,6 +112,7 @@ async function waitNearLimit() {
   const left = until - Date.now();
   if (utilization < loadConfig().onQuota.pauseAt || left <= 0 || left > NEAR_RENEWAL_MS) return;
   console.log(`Cota em ${Math.round(utilization * 100)}%, com renovação às ${timeOf(until)}: esperando antes da próxima etapa.`);
+  await notify(Number(process.env.TORVIK_RUN_ID), 'quota.waiting', { until: until + RETRY_MS });
   await waitUntil(until + RETRY_MS);
 }
 

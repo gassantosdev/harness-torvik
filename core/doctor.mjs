@@ -11,7 +11,9 @@ import { loadConfig } from './config.mjs';
 import { detectProject } from './detect.mjs';
 import { isApproved, isRoadmap } from './document.mjs';
 import { findRemote } from './local-env.mjs';
+import { listRecipients } from './recipients.mjs';
 import { loadRoadmap } from './roadmap-index.mjs';
+import { isDisabled, notificationWarning } from './webhook.mjs';
 
 const HOOK = path.resolve(import.meta.dirname, '../claude/hooks/pre-tool-use.mjs');
 const error = (message) => ({ level: 'error', message });
@@ -143,7 +145,14 @@ function checkDocuments({ root, config }) {
   }
 }
 
-const CHECKS = [checkTools, checkGit, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkDocuments];
+function checkNotifications({ root }) {
+  if (isDisabled()) return [];
+  const problem = notificationWarning(root);
+  if (problem) return [warning(`${problem[0].toUpperCase()}${problem.slice(1)}`)];
+  return listRecipients(root).length > 0 ? [] : [warning('Ninguém recebe os avisos deste projeto. Use `vik notify`.')];
+}
+
+const CHECKS = [checkTools, checkGit, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkDocuments];
 
 export function diagnose(root) {
   let config;

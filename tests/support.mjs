@@ -53,7 +53,7 @@ export function createRepository(files) {
   const base = mkdtempSync(path.join(tmpdir(), 'harness-test-'));
   const dir = path.join(base, 'repository');
   const runs = path.join(base, 'agent-runs');
-  const dataEnv = { XDG_DATA_HOME: path.join(base, 'data') };
+  const dataEnv = { XDG_DATA_HOME: path.join(base, 'data'), XDG_CONFIG_HOME: path.join(base, 'config') };
   const git = (...args) =>
     execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
   const write = (file, content) => {
@@ -110,6 +110,13 @@ export function createRepository(files) {
     /** `vik`, from a folder of the project. */
     vik: (args, env = {}, folder = '.') =>
       execute(process.execPath, [path.join(ROOT, 'bin/torvik.mjs'), ...args], env, undefined, folder),
+    /** `vik` with one answer per line. */
+    vikWith: (args, answers, env = {}) =>
+      execute(process.execPath, [path.join(ROOT, 'bin/torvik.mjs'), ...args], env, answers.map((answer) => `${answer}\n`).join('')),
+    /** A script of the harness, from the project. */
+    node: ([script, ...args], env = {}) => execute(process.execPath, [path.join(ROOT, script), ...args], env),
+    /** Files of the project folder, ignored ones too, with this text. */
+    search: (text) => spawnSync('grep', ['-rl', '--', text, dir], { encoding: 'utf8' }).stdout,
     database: path.join(dataEnv.XDG_DATA_HOME, 'torvik/torvik.db'),
     git,
     write,

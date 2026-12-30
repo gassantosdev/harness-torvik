@@ -78,7 +78,7 @@ Regras de leitura:
 
 ## Perguntas do init
 
-`vik init` faz as do modo rápido: tipo do projeto, arquitetura, dados pessoais, checagens, preparação (se houver Docker Compose) e roadmap. `vik init --full` faz todas, e `vik config` altera uma por vez. As de notificação entram na etapa 6.
+`vik init` faz as do modo rápido: tipo do projeto, arquitetura, dados pessoais, checagens, preparação (se houver Docker Compose) e roadmap. `vik init --full` faz todas, e `vik config` altera uma por vez. O init termina oferecendo os avisos, que o `vik notify` altera depois.
 
 | Tema | Perguntas |
 |---|---|
@@ -102,7 +102,7 @@ Regras de leitura:
 
 ## Banco
 
-`~/.local/share/torvik/torvik.db`, com acesso só do usuário. As tabelas `recipients` e `events`, a especificação congelada, o ID externo e a orientação entram nas etapas que os usam (D13).
+`~/.local/share/torvik/torvik.db`, com acesso só do usuário.
 
 | Tabela | Guarda |
 |---|---|

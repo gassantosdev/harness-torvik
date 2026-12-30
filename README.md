@@ -2,7 +2,7 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em desenvolvimento. As etapas 1 a 5 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 6.
+**Situação:** em desenvolvimento. As etapas 1 a 5 do [plano](docs/plano-v1.md) estão concluídas. A 6, de avisos, espera a conferência de cada canal.
 
 ## Instalação
 
@@ -37,6 +37,7 @@ Funciona com NestJS e Next.js, usando npm. Na pasta do projeto, ou numa pasta va
 | `vik` | Abre o menu: escolhe o que rodar e confere a configuração |
 | `vik init [--full]` | Configura o projeto: detecta o que dá e pergunta o resto. Com `--full`, pergunta tudo |
 | `vik config` | Mostra a configuração e altera uma resposta por vez |
+| `vik notify` | Escolhe quem recebe os avisos deste projeto e envia um teste |
 | `vik doctor` | Confere se o projeto está pronto para rodar, sem gastar cota |
 | `vik refine [pedido]` | Abre o Claude Code para escrever com você o roadmap e as fases |
 | `vik run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
@@ -80,9 +81,20 @@ Sem resposta em 5 minutos, a execução segue com as outras funcionalidades. Qua
 
 Se a execução parar por falha, limite semanal, `vik stop` ou computador desligado, rode `vik run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `vik run --restart`.
 
-### Notificação
+### Avisos
 
-Cada fase entregue, o fim e a falha geram um aviso para um webhook, como o do n8n. Defina `RALPH_WEBHOOK_URL` e, se houver, `RALPH_WEBHOOK_KEY` no `.env.local` do projeto, fora do Git. Sem o endereço, a execução segue e o painel avisa.
+O harness avisa quando uma fase ou funcionalidade é entregue, quando espera a cota ou a sua resposta, e no fim. Quem entrega é um webhook, como o workflow `Torvik Notifications` do n8n, por Discord, Telegram ou WhatsApp.
+
+1. Escreva o endereço em `~/.config/torvik/.env`. Vale para todos os projetos desta máquina, e o `.env.local` de um projeto vence:
+
+   ```bash
+   RALPH_WEBHOOK_URL=http://localhost:5679/webhook/torvik-events
+   RALPH_WEBHOOK_KEY=<a chave da credencial do webhook>
+   ```
+
+2. No projeto, rode `vik notify`: ele pede a plataforma e o destinatário e envia um teste.
+
+O destinatário fica no banco local, fora do projeto. Com o n8n fora do ar a execução segue, e os avisos chegam quando ele voltar. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
 
 ### Cota
 
@@ -96,7 +108,6 @@ Quando a cota de 5 horas acaba, a execução espera a renovação e continua soz
 | `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
 | `claude/` | Hooks, permissões, agentes, instruções e os modelos do `vik refine`, carregados de fora do projeto |
 | `presets/` | Regras e permissões de NestJS e Next.js, arquiteturas e a base para pasta vazia |
-| `notify/` | Envio do evento |
 | `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
 
 `npm test` roda tudo sem gastar cota. Rode também quando o Claude Code mudar de versão.

@@ -14,6 +14,9 @@ export function openTerminal() {
   );
   // Only an open question listens to it.
   cancelled.catch(() => {});
+  // Lines already received still answer after the input ends.
+  let isClosed = false;
+  terminal.on('close', () => (isClosed = true));
   const lines = terminal[Symbol.asyncIterator]();
 
   /**
@@ -22,8 +25,10 @@ export function openTerminal() {
    */
   async function ask(question, fallback, validate) {
     for (;;) {
-      terminal.setPrompt(`${question}${fallback ? ` [${fallback}]` : ''}: `);
-      terminal.prompt();
+      const text = `${question}${fallback ? ` [${fallback}]` : ''}: `;
+      terminal.setPrompt(text);
+      if (isClosed) process.stdout.write(text);
+      else terminal.prompt();
       const { value, done } = await Promise.race([lines.next(), cancelled]);
       if (done) throw new Cancelled('Cancelado.');
       const answer = value.trim() || fallback;

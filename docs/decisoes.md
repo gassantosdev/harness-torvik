@@ -186,6 +186,18 @@ Decidido em 30/12/2026, na etapa 5.
 - **Skills:** o loop só enxerga as do projeto. O init lista as do usuário que combinam, mas não copia.
 - "Teste novo em toda fase" não virou pergunta: a exceção continua sendo por fase, com `Exceção aprovada`.
 
+## D19. Avisos
+
+Decidido em 30/12/2026, na etapa 6.
+
+- **Um aviso por situação:** fase entregue, funcionalidade entregue, espera pela cota, espera pela sua resposta e fim da execução. A última fase não gera dois avisos, e parar com `vik stop` não gera nenhum.
+- **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow ignora versão que não conhece e ID que já recebeu.
+- **Entrega:** o evento fica no banco até o webhook aceitar. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
+- **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
+- **Endereço e chave do webhook:** `~/.config/torvik/.env` vale para a máquina toda; o `.env.local` do projeto vence. O init não pede a chave, para ela não passar pela tela.
+- **Workflow:** arquivo novo no repositório `n8n`, no caminho `torvik-events`. O antigo continua para os projetos que ainda não trocaram e só entende fase entregue e fim.
+- **Meta:** o texto livre só chega dentro da janela de 24 h. Fora dela, é preciso um modelo aprovado.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -195,5 +207,5 @@ Decidido em 30/12/2026, na etapa 5.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D18, configuração e tabelas.
-Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 5 também. Próxima: etapa 6.
+Aprovado: decisões D1 a D19, configuração e tabelas.
+Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 5 também. Da 6, falta conferir cada canal com credencial real.
