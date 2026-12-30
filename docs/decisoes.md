@@ -114,8 +114,42 @@ Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valend
 - A execução é separada do painel. Fechar o painel ou o terminal não a interrompe.
 - Uma por projeto. Projetos diferentes rodam ao mesmo tempo e dividem a cota.
 - `vik ps` lista todas, com funcionalidade, fase e percentual da entrega.
-- O registro fica em `~/.local/state/torvik/executions`, até o banco da etapa 2 assumir.
+- O registro e a trava ficam no banco (D13).
 - A orientação ao agente depois de uma falha (D4) será feita nesse mesmo painel.
+
+## D13. O que o banco guarda e quando ele para o loop
+
+Decidido em 30/12/2026, na etapa 2.
+
+- **Node 22.19 ou mais novo.** O SQLite vem no próprio Node, sem dependência. Testado no 22.19 e no 26.15.
+- **Migrações** em `core/migrations`, numeradas. Uma já publicada não muda: cria-se outra. Cada tabela ou coluna entra na tarefa que a usa.
+- **Motivo da reprovação:** o banco guarda o resumo, com os comandos que falharam ou os títulos do revisor. O texto completo pode citar código e fica no `.ralph/` do projeto; o banco guarda o caminho.
+- **Banco fora do ar no começo:** a execução não inicia, antes de gastar cota. **No meio:** o log avisa e a fase continua, porque quem decide a entrega é o Git (D3).
+- **Banco alterado durante uma sessão do agente:** o loop para. A comparação olha só o projeto, porque os outros gravam ao mesmo tempo.
+- **`projectId`:** acompanha o projeto se a pasta mudar de lugar. Duas pastas com o mesmo ID são recusadas.
+
+## D14. Como a retomada funciona
+
+Decidido em 30/12/2026, na etapa 2.
+
+- **Onde fica o código incompleto:** num commit fora das branches, em `refs/torvik/<funcionalidade>/<fase>`. Não vai no push e sai quando a fase é commitada. Arquivo ignorado pelo Git não entra.
+- **Quando é guardado:** no começo de cada etapa e quando a execução para. Por isso a retomada funciona também depois de desligar o computador.
+- **Numa fase sozinha**, os arquivos também continuam na pasta. **Num roadmap**, a pasta é limpa para a próxima funcionalidade.
+- **Mudança feita à mão** com a fase parada é aceita, e as checagens rodam de novo. Em `torvik.config.json`, `.claude/` ou `protect.paths` é recusada, porque entraria no commit da fase.
+- **Fase alterada no documento:** aviso, e volta para a implementação.
+- **Código que quebrou uma regra**, como uma migration alterada, é guardado, mas não é retomado sozinho.
+- **Conflito com commits novos:** a fase recomeça, e o código antigo fica guardado em outra referência, mostrada no log.
+- **Agente que sobrou** de um loop morto à força é encerrado antes da retomada.
+- **Antes do `setup`:** o código volta primeiro. Uma migration já aplicada no banco local precisa estar no projeto (caso do `sindico-ia`).
+
+## D15. O painel lê o banco
+
+Decidido em 30/12/2026, na etapa 2.
+
+- A lista mostra o roadmap inteiro, também o que foi entregue em execuções anteriores. Antes, saía da lista.
+- O percentual conta só tarefa de fase aprovada. A que o agente deu como pronta aparece ao lado, como "a confirmar".
+- Tempo e custo de cada funcionalidade somam todas as execuções.
+- A ação do momento ainda vem dos arquivos do `.ralph/`: a conversa do agente não entra no banco (D13).
 
 ## Para o futuro
 
@@ -126,5 +160,5 @@ Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valend
 
 ## Aprovações
 
-Aprovado: decisões D1 a D12, configuração e tabelas.
-Etapa 1 do [plano](plano-v1.md) concluída. Próxima: etapa 2.
+Aprovado: decisões D1 a D15, configuração e tabelas.
+Etapa 1 do [plano](plano-v1.md) concluída. Etapa 2 também. Próxima: etapa 3.

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { startAndWatch } from './cli.mjs';
 import { helpText } from './commands.mjs';
 import { applyConfig } from './config.mjs';
-import { isRoadmap } from './execution.mjs';
+import { isRoadmap } from './document.mjs';
 
 try {
   applyConfig();

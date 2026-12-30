@@ -19,15 +19,19 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { stopOrphanAgent } from './agent-process.mjs';
 import { applyConfig, loadConfig } from './config.mjs';
+import { originalOf, parsePhases, slugOf } from './document.mjs';
+import { saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
+import { collect } from './resume.mjs';
+import { claimRun, endRun } from './runs.mjs';
+import { clean, isDirty, saveWork } from './workpoint.mjs';
 
 const LOOP = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   'loop.sh',
 );
-/** The features of this execution, for the panel. */
-const STATE = '.ralph/roadmap-run.json';
 /** Phases committed by the loop, written by loop.sh. */
 const LEDGER = '.ralph/phases.tsv';
 /** Exit code of loop.sh for errors that stop every feature: quota, budget. */
@@ -47,19 +51,6 @@ function tryGit(...args) {
   }
 }
 
-// A delivered feature lives in <specs>/entregas/<name>/fases.md.
-const isArchived = (doc) =>
-  path.basename(doc) === 'fases.md' &&
-  path.basename(path.dirname(path.dirname(doc))) === 'entregas';
-const slugOf = (doc) =>
-  isArchived(doc)
-    ? path.basename(path.dirname(doc))
-    : path.basename(doc, '.md').replace(/^fases-/, '');
-/** The path before the delivery: the ledger of phases carries it. */
-const originalOf = (doc) =>
-  isArchived(doc)
-    ? path.join(path.dirname(doc), '..', '..', `fases-${slugOf(doc)}.md`)
-    : doc;
 const phasesOf = (text) =>
   [...text.matchAll(/^## Fase (\d+)/gm)].map(([, n]) => Number(n));
 const isRow = (line) => /^\|\s*\d+\s*\|/.test(line);
@@ -199,55 +190,66 @@ function statusTable(roadmap, rows, base, { failed, blocked } = {}) {
   return lines.join('\n');
 }
 
-/** Tasks of the document, per phase: table rows "| 1.1 ... |". */
-function tasksPerPhase(text) {
-  const tasks = new Map();
-  let phase = null;
-  for (const line of text.split('\n')) {
-    if (line.startsWith('## '))
-      phase = Number(line.match(/^## Fase (\d+)/)?.[1]) || null;
-    else if (phase && /^\|\s*\d+\.\d+\s/.test(line))
-      tasks.set(phase, (tasks.get(phase) ?? 0) + 1);
+/** Git knows what was delivered: without the database the roadmap goes on. */
+function tryToSave(action) {
+  try {
+    action();
+  } catch (error) {
+    console.error(`[roadmap] aviso: o banco não registrou esta etapa: ${error.message}`);
   }
-  return tasks;
 }
 
-/** Tasks of the phases already committed on a ref. */
-function tasksDone(row, ref) {
-  const committed = committedPhases(ref, row.doc);
-  return [...row.tasks].reduce(
-    (total, [phase, count]) => total + (committed(phase) ? count : 0),
-    0,
-  );
+/** The unfinished work must not mix with the next feature. The next run resumes it. */
+function putAway(row, runId) {
+  if (!isDirty()) return;
+  const phase = row.phases.find((n) => !committedPhases('HEAD', row.doc)(n));
+  try {
+    collect(runId, originalOf(row.doc), phase);
+    console.log(`[roadmap] ${row.name}: trabalho incompleto guardado. A próxima execução continua dele.`);
+  } catch {
+    // It broke a rule, or the database failed: kept, but not resumed.
+    const ref = `refs/torvik/${row.name}/parado-${Date.now()}`;
+    clean(saveWork(ref));
+    console.log(`[roadmap] ${row.name}: trabalho incompleto guardado em ${ref}, sem retomada automática.`);
+  }
 }
 
-/** Features delivered before this execution are not counted by the panel. */
-function createState(roadmap, rows, base) {
-  const features = [];
-  for (const row of rows) {
-    const info = inspect(row, base);
-    if (info.state === 'merged' || info.state === 'delivered') continue;
-    row.tasks = tasksPerPhase(readFileSync(row.doc, 'utf8'));
-    features.push({
+/** A run that was killed, or a document run on its own, leaves its files behind. */
+function collectLeftovers(rows, runId) {
+  stopOrphanAgent();
+  if (!isDirty()) return;
+  const doc = tryGit('config', '--get', `branch.${git('branch', '--show-current').trim()}.ralphDoc`)?.trim();
+  const row = rows.find((item) => originalOf(item.doc) === doc);
+  const phase = row?.phases.find((n) => !committedPhases('HEAD', row.doc)(n));
+  if (!phase || process.env.RALPH_RESTART === '1')
+    throw new Error('há mudanças não commitadas. Commite, guarde ou descarte antes.');
+  collect(runId, doc, phase);
+}
+
+/** Every feature, the ones already delivered too, as Git knows them. */
+const planOf = (rows, base) =>
+  rows.map((row) => {
+    const { state, branch } = inspect(row, base);
+    const isDelivered = state === 'merged' || state === 'delivered';
+    const isCommitted = branch ? committedPhases(branch, row.doc) : () => false;
+    return {
+      doc: originalOf(row.doc),
       name: row.name,
-      doc: row.doc,
-      status: 'waiting',
-      total: [...row.tasks.values()].reduce((sum, count) => sum + count, 0),
-      done: info.branch ? tasksDone(row, info.branch) : 0,
-    });
-  }
-  return { startedAt: Date.now() / 1000, features };
-}
+      position: row.number,
+      deps: row.deps,
+      status: isDelivered ? 'done' : 'waiting',
+      phases: parsePhases(readFileSync(row.doc, 'utf8')).map((phase) => ({
+        ...phase,
+        isDone: isDelivered || isCommitted(phase.n),
+      })),
+    };
+  });
 
-function runRoadmap(roadmap, extraArgs) {
+function runRoadmap(roadmap, extraArgs, runId) {
   const base = process.env.RALPH_BASE_BRANCH;
   isolate(loadConfig());
-  if (git('status', '--porcelain').trim() !== '') {
-    throw new Error(
-      'há mudanças não commitadas. Commite, guarde ou descarte antes.',
-    );
-  }
   const rows = loadRoadmap(roadmap);
+  collectLeftovers(rows, runId);
   const delivered = new Set();
   const failed = new Set();
   const blocked = new Set();
@@ -257,13 +259,9 @@ function runRoadmap(roadmap, extraArgs) {
   let stopped = false;
 
   mkdirSync('.ralph', { recursive: true });
-  const state = createState(roadmap, rows, base);
-  const saveState = (row, changes) => {
-    const feature = state.features.find(({ doc }) => doc === row.doc);
-    if (feature) Object.assign(feature, changes);
-    writeFileSync(STATE, JSON.stringify(state));
-  };
-  writeFileSync(STATE, JSON.stringify(state));
+  const saveStatus = (row, status) =>
+    tryToSave(() => saveFeatureStatus(runId, originalOf(row.doc), status));
+  tryToSave(() => savePlan(runId, planOf(rows, base), Number(process.env.RALPH_MAX_ATTEMPTS)));
   for (const row of rows) {
     const info = inspect(row, base);
     if (info.state === 'merged' || info.state === 'delivered') {
@@ -277,7 +275,7 @@ function runRoadmap(roadmap, extraArgs) {
     }
     if (row.deps.some((dep) => !delivered.has(dep))) {
       blocked.add(row.number);
-      saveState(row, { status: 'blocked' });
+      saveStatus(row, 'blocked');
       console.log(
         `[roadmap] ${row.name}: bloqueada, depende de ${row.deps.join(', ')}.`,
       );
@@ -298,6 +296,7 @@ function runRoadmap(roadmap, extraArgs) {
       );
     if (!parent) {
       blocked.add(row.number);
+      saveStatus(row, 'blocked');
       console.log(
         `[roadmap] ${row.name}: faça o merge das dependências antes.`,
       );
@@ -306,25 +305,21 @@ function runRoadmap(roadmap, extraArgs) {
     console.log(
       `[roadmap] ${row.number}/${rows.length} ${row.name}: a partir de ${parent}.`,
     );
-    saveState(row, { status: 'running', startedAt: Date.now() / 1000 });
+    saveStatus(row, 'running');
     const result = spawnSync('bash', [LOOP, row.doc, ...extraArgs], {
       stdio: 'inherit',
       env: {
         ...process.env,
         RALPH_IN_ROADMAP: '1',
+        TORVIK_RUN_ID: String(runId),
         RALPH_BASE_BRANCH: parent,
         RALPH_BRANCH: 'base',
         RALPH_ROADMAP: roadmap,
         RALPH_BUDGET_ID: budgetId,
-        RALPH_ROADMAP_STATE: STATE,
       },
     });
 
-    saveState(row, {
-      status: result.status === 0 ? 'done' : 'failed',
-      done: tasksDone(row, git('branch', '--show-current').trim()),
-      endedAt: Date.now() / 1000,
-    });
+    saveStatus(row, result.status === 0 ? 'done' : 'failed');
     if (result.status === 0) {
       delivered.add(row.number);
       tip = git('branch', '--show-current').trim();
@@ -332,13 +327,7 @@ function runRoadmap(roadmap, extraArgs) {
       continue;
     }
     failed.add(row.number);
-    // Keeps the unfinished work without mixing it with the next feature.
-    if (git('status', '--porcelain').trim() !== '') {
-      git('stash', 'push', '-u', '-m', `ralph: falha em ${row.name}`);
-      console.log(
-        `[roadmap] ${row.name}: trabalho incompleto guardado em "git stash list".`,
-      );
-    }
+    putAway(row, runId);
     if (result.status === FATAL || result.signal) {
       stopped = true;
       break;
@@ -351,6 +340,22 @@ function runRoadmap(roadmap, extraArgs) {
       '[roadmap] Execução interrompida. Rode de novo para continuar.',
     );
   return failed.size > 0 || blocked.size > 0 ? 1 : 0;
+}
+
+/** `vik` registers the run before calling this script. */
+function runRegistered(roadmap, extraArgs) {
+  const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
+  let end = ['failure', 'O roadmap parou com um erro.'];
+  try {
+    const code = runRoadmap(roadmap, extraArgs, runId);
+    end = code === 0 ? ['success', 'Roadmap concluído.'] : ['failure', 'O roadmap terminou com pendências.'];
+    return code;
+  } catch (error) {
+    end = ['failure', error.message];
+    throw error;
+  } finally {
+    tryToSave(() => endRun(runId, ...end));
+  }
 }
 
 // --- records written by the loop ----------------------------------------------
@@ -512,7 +517,7 @@ function main([command, ...args]) {
     return 0;
   }
   if (command === 'run') {
-    return runRoadmap(
+    return runRegistered(
       relative,
       args.filter((arg) => arg === '--pr'),
     );

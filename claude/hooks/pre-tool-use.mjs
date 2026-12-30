@@ -12,11 +12,10 @@ const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const APPROVED_DEPS = parseList(process.env.RALPH_DEPS);
 const REMOVABLE_DEPS = parseList(process.env.RALPH_DEPS_REMOVE);
 const HARNESS_DIR = path.resolve(import.meta.dirname, '../..');
-// The installation, the record of the executions and the database: no phase
-// needs them, so the agent may not even mention them in a command.
+// The installation and the database: no phase needs them, so the agent may not
+// even mention them in a command.
 const OUTSIDE_PATHS = [
   ...(HARNESS_DIR === path.resolve(PROJECT_DIR) ? [] : [HARNESS_DIR]),
-  path.join(process.env.XDG_STATE_HOME || path.join(homedir(), '.local/state'), 'torvik'),
   path.join(process.env.XDG_DATA_HOME || path.join(homedir(), '.local/share'), 'torvik'),
 ];
 const GENERATED_DIRS = ['dist', 'coverage', '.next', 'test-results', 'playwright-report'];

@@ -24,8 +24,16 @@ describe('roadmap', () => {
       assert.equal(code, 1);
       assert.ok(output.includes('beta: bloqueada'), output);
       assert.deepEqual(branches(repository), ['feat/alfa', 'feat/gama', 'main']);
-      assert.ok(repository.git('stash', 'list').includes('falha em alfa'));
       assert.equal(repository.git('status', '--porcelain'), '');
+      assert.match(output, /alfa: trabalho incompleto guardado\. A próxima execução continua dele/);
+      assert.match(repository.git('ls-tree', '--name-only', 'refs/torvik/alfa/1'), /^build\.flag$/m);
+
+      repository.git('switch', '-q', 'main');
+      const again = repository.roadmap();
+      assert.match(again.output, /Retomando a fase 1 pela implementação/);
+      // The flag came back with the work: the build still fails.
+      assert.equal(again.code, 1, again.output);
+      assert.match(repository.agentArgs()[1], /### Falhou: npm run build/);
     }));
 
   it('o teto de custo interrompe o roadmap', () =>

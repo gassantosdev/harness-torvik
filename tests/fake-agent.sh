@@ -3,7 +3,16 @@
 # FAKE_MODE picks the behaviour; each implementation run is counted in FAKE_RUNS.
 if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
   printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.review-checks"
-  echo '{"type":"result","is_error":false,"result":"APROVADO","total_cost_usd":0.25}'
+  echo review >>"$FAKE_RUNS.reviews"
+  if [[ $FAKE_MODE == review-quota ]]; then
+    echo '{"is_error":true,"result":"usage limit reached"}'
+    exit 1
+  fi
+  if [[ $FAKE_MODE == third-time && $(wc -l <"$FAKE_RUNS") == 2 ]]; then
+    echo '{"type":"result","is_error":false,"result":"REPROVADO\n\n**1. Falta validar o valor**\n\nconst segredo = 1;","total_cost_usd":0.25}'
+    exit 0
+  fi
+  echo '{"type":"result","is_error":false,"result":"APROVADO","total_cost_usd":0.25,"session_id":"sessao-revisao"}'
   exit 0
 fi
 echo run >>"$FAKE_RUNS"
@@ -24,14 +33,23 @@ case $FAKE_MODE in
   slow) for _ in $(seq 150); do [[ -f .ralph/go ]] && break; sleep 0.1; done ;;
   pass) ;;
   broken) touch build.flag ;;
+  fix-build) rm -f build.flag ;;
   red) touch red.flag ;;
+  fix-red) rm -f red.flag ;;
   upgrade) set_deps '.dependencies.next = "^16.5.3"' ;;
   wrong-upgrade) set_deps '.dependencies.next = "^17.0.0"' ;;
   remove) set_deps 'del(.dependencies.next)' && sed -i d app.ts ;;
   protected) echo x >>infra/main.tf ;;
   prisma-migration) echo x >>prisma/migrations/1_init/migration.sql ;;
   blank-env) [[ -n ${DATABASE_URL-unset} || -n $RESEND_API_KEY ]] && touch red.flag ;;
-  erase-record) rm -f "$TORVIK_RECORD" ;;
+  erase-database) rm -f "$XDG_DATA_HOME"/torvik/torvik.db* ;;
+  change-database)
+    node --no-warnings -e "new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec(\"UPDATE phases SET status = 'done'\")" \
+      "$XDG_DATA_HOME/torvik/torvik.db"
+    ;;
+  # Fails the checks, then the review, then passes.
+  slow-half) echo x >novo.txt; for _ in $(seq 150); do [[ -f .ralph/go ]] && break; sleep 0.1; done ;;
+  third-time) if (($(wc -l <"$FAKE_RUNS") == 1)); then touch red.flag; else rm -f red.flag; fi ;;
   run-vik) "$(dirname "$0")/../bin/torvik.mjs" stop >.ralph/vik.log 2>&1 ;;
   weaken) jq '.checks = []' torvik.config.json >c.new && mv c.new torvik.config.json ;;
   design) echo x >>.harness/design/README.md ;;
@@ -47,6 +65,15 @@ case $FAKE_MODE in
     if [[ -n $SUPABASE_URL$SUPABASE_SERVICE_ROLE_KEY$RESEND_API_KEY$NEXT_PUBLIC_POSTHOG_KEY || -z ${SUPABASE_URL+set} ]]; then
       touch red.flag
     fi
+    ;;
+  # Creates, changes and deletes before the session is cut.
+  half-quota)
+    echo x >novo.txt
+    echo y >>app.ts
+    rm apagar.txt
+    echo SEGREDO=1 >.env
+    echo '{"is_error":true,"result":"usage limit reached"}'
+    exit 1
     ;;
   quota)
     echo '{"is_error":true,"result":"usage limit reached"}'

@@ -55,7 +55,7 @@ describe('comandos', () => {
   it('fora de um repositório, recusa; watch lista as execuções', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'harness-out-'));
     try {
-      const env = { ...process.env, XDG_STATE_HOME: dir };
+      const env = { ...process.env, XDG_DATA_HOME: dir };
       const vik = (...args) => spawnSync('node', [VIK, ...args], { cwd: dir, encoding: 'utf8', env });
       for (const args of [[], ['run'], ['status'], ['stop']]) {
         const { status, stderr } = vik(...args);
