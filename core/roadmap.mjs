@@ -20,7 +20,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULT_ROADMAP = '.harness/specs/roadmap.md';
+import { applyConfig } from './config.mjs';
 
 const LOOP = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -241,7 +241,7 @@ function createState(roadmap, rows, base) {
 }
 
 function runRoadmap(roadmap, extraArgs) {
-  const base = process.env.RALPH_BASE_BRANCH || 'main';
+  const base = process.env.RALPH_BASE_BRANCH;
   if (git('status', '--porcelain').trim() !== '') {
     throw new Error(
       'há mudanças não commitadas. Commite, guarde ou descarte antes.',
@@ -500,18 +500,19 @@ function record(args) {
 // --- command line ---------------------------------------------------------------
 
 function main([command, ...args]) {
-  const roadmap = args.find((arg) => !arg.startsWith('-')) ?? DEFAULT_ROADMAP;
   if (command === 'record') {
     record(args);
     return 0;
   }
+  applyConfig();
+  const roadmap = args.find((arg) => !arg.startsWith('-')) ?? process.env.RALPH_ROADMAP;
   const relative = path.relative(process.cwd(), path.resolve(roadmap));
   if (command === 'status') {
     console.log(
       statusTable(
         relative,
         loadRoadmap(relative),
-        process.env.RALPH_BASE_BRANCH || 'main',
+        process.env.RALPH_BASE_BRANCH,
       ),
     );
     return 0;

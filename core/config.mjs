@@ -1,0 +1,102 @@
+// Reads torvik.config.json, in the root of the project.
+//
+// Usage (called by loop.sh only):
+//   node core/config.mjs env   the RALPH_* variables of the run, NAME=value
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { findErrors } from './config-schema.mjs';
+
+export const CONFIG_FILE = 'torvik.config.json';
+const VERSION = 1;
+
+const DEFAULTS = {
+  architecture: null,
+  tasks: { source: 'files', roadmap: 'docs/specs/roadmap.md' },
+  git: { base: 'main', branch: 'feat/{feature}', openPr: false, visible: true },
+  setup: [],
+  models: { implement: 'sonnet', review: 'opus' },
+  limits: { attempts: 3, timeout: '30m', maxCostUsd: null },
+  onFailure: { countdown: '5m', maxFailedInRow: 2 },
+  onQuota: { maxWait: '5h', pauseAt: 0.95 },
+  protect: { paths: [], commands: [], blankEnv: [] },
+};
+
+const isObject = (value) =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The other fields may have changed in another version: only it is reported. */
+function findVersionError({ version }) {
+  if (version === undefined) return 'version: campo obrigatório ausente';
+  if (!Number.isInteger(version) || version < 1) return 'version: esperado um número inteiro, como 1';
+  if (version > VERSION)
+    return `version: a versão ${version} é mais nova que esta instalação, que lê até a ${VERSION}. Atualize o Torvik`;
+  return null;
+}
+
+/** The configuration with the defaults filled in. Throws with every problem. */
+export function parseConfig(text) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${CONFIG_FILE} não é um JSON válido: ${error.message}`);
+  }
+  const versionError = isObject(value) ? findVersionError(value) : null;
+  const errors = versionError ? [versionError] : findErrors(value);
+  if (errors.length > 0)
+    throw new Error(`${CONFIG_FILE} tem erros:\n${errors.map((error) => `  - ${error}`).join('\n')}`);
+
+  const filled = Object.entries(DEFAULTS).map(([name, fallback]) => [
+    name,
+    isObject(fallback) ? { ...fallback, ...value[name] } : (value[name] ?? fallback),
+  ]);
+  return { ...value, ...Object.fromEntries(filled) };
+}
+
+export function loadConfig(directory = process.cwd()) {
+  let text;
+  try {
+    text = readFileSync(path.join(directory, CONFIG_FILE), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error(`falta o ${CONFIG_FILE} em ${directory}.`);
+  }
+  return parseConfig(text);
+}
+
+/** The variables of the run. One set in the shell wins over the file. */
+export function toEnvironment(config, env = process.env) {
+  const fromFile = {
+    RALPH_ROADMAP: config.tasks.roadmap,
+    RALPH_BASE_BRANCH: config.git.base,
+    RALPH_OPEN_PR: config.git.openPr ? '1' : '0',
+    RALPH_MODEL: config.models.implement,
+    RALPH_REVIEW_MODEL: config.models.review,
+    RALPH_MAX_ATTEMPTS: String(config.limits.attempts),
+    RALPH_TIMEOUT: config.limits.timeout,
+    RALPH_MAX_COST: String(config.limits.maxCostUsd ?? ''),
+  };
+  // An empty cost is a choice: no limit.
+  const isSet = (name) => (name === 'RALPH_MAX_COST' ? env[name] !== undefined : env[name]);
+  return Object.fromEntries(
+    Object.entries(fromFile).map(([name, value]) => [name, isSet(name) ? env[name] : value]),
+  );
+}
+
+/** Loads the file of the current project into the environment of this process. */
+export function applyConfig() {
+  Object.assign(process.env, toEnvironment(loadConfig()));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv[2] !== 'env') throw new Error('uso: config.mjs env');
+    for (const [name, value] of Object.entries(toEnvironment(loadConfig())))
+      console.log(`${name}=${value}`);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

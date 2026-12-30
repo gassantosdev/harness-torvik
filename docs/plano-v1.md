@@ -6,7 +6,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
-| 1 | Núcleo fora do projeto | — | em andamento (1.1 e 1.2 concluídas em 30/12) |
+| 1 | Núcleo fora do projeto | — | em andamento (1.1 a 1.3 concluídas em 30/12) |
 | 2 | Banco e retomada por etapa | 1 | pendente |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
@@ -39,7 +39,7 @@ O `torvik` roda um documento de fases num projeto que só tem o `torvik.config.j
 | 1.1 Provar que hooks, permissões e agentes funcionam carregados de fora (`--settings`, `--agents`), junto com o `.claude/` do projeto. **Gasta um pouco de cota** | Num repositório temporário, o hook externo bloqueia a leitura do `.env`, a permissão externa vale, o `reviewer` externo responde e o que é do projeto continua valendo |
 | 1.2 Trazer do `portfolio` loop, painel, roadmap, menu, libs, hooks, agentes, prompts e testes | Os testes trazidos passam no novo repositório. Um hook externo bloqueia também dentro de um subagente |
 | 1.3 Ler e validar o `torvik.config.json` | Campo faltando, tipo errado ou versão desconhecida param com mensagem clara |
-| 1.4 Trocar por configuração o que é fixo: checagens, pastas de código, `setup`, `blankEnv`, caminhos e comandos | O mesmo loop passa com uma configuração `nestjs` e outra `nextjs` |
+| 1.4 Trocar por configuração o que é fixo: checagens, pastas de código, `setup`, `blankEnv`, caminhos e comandos, `git.branch` e `git.visible` | O mesmo loop passa com uma configuração `nestjs` e outra `nextjs` |
 | 1.5 Trazer do `sindico-ia` a subida do banco local, a checagem do `web/` e os evals aprovados | Cada opção roda quando configurada e não roda quando ausente |
 | 1.6 Comando `torvik`, instalado na máquina, com `watch`, `status` e `test` | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git |
 | 1.7 Proteger a configuração, a pasta do harness e o banco contra o agente | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |

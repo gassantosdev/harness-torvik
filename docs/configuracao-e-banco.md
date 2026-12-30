@@ -9,7 +9,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 ```json
 {
   "version": 1,
-  "projectId": "gerado no init",
+  "projectId": "3f9c1e7a",
   "preset": "nestjs",
   "architecture": "ports-and-adapters",
   "tasks": { "source": "files", "roadmap": "docs/specs/roadmap.md" },
@@ -31,7 +31,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | Campo | Para que serve |
 |---|---|
 | `version` | Formato do arquivo, para conversão futura |
-| `projectId` | Identifica o projeto no banco, mesmo que a pasta mude de lugar |
+| `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar |
 | `preset`, `architecture` | Padrões e regras que valem para o agente e o revisor |
 | `git.visible` | `false` mantém o harness fora do Git, como no `portfolio` |
 | `setup` | O que roda antes do loop |
@@ -39,6 +39,13 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
+
+Regras de leitura:
+
+- Obrigatórios: `version`, `projectId`, `preset` (`nestjs` ou `nextjs`) e `checks`, que pode ser uma lista vazia. Os outros usam os valores do exemplo; `architecture`, `setup` e `protect` começam vazios.
+- Campo desconhecido é erro, para um nome digitado errado não ser ignorado.
+- Todos os erros aparecem juntos. Se a versão for desconhecida, só ela é informada.
+- Uma variável `RALPH_*` definida no terminal vence o arquivo, só naquela execução.
 
 ## Perguntas do init
 

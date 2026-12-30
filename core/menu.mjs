@@ -6,7 +6,15 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_ROADMAP } from './roadmap.mjs';
+import { applyConfig } from './config.mjs';
+
+try {
+  applyConfig();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+const DEFAULT_ROADMAP = process.env.RALPH_ROADMAP;
 
 const SCRIPT = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -22,51 +30,50 @@ const isYesNo = (value) =>
   /^(s|sim|n|não|nao)$/i.test(value) || 'Responda s ou n.';
 const isYes = (value) => /^s/i.test(value);
 
-// Variables already set in the shell become the defaults shown.
-const env = (name, fallback) => process.env[name] || fallback;
+// The configuration, or a variable set in the shell, is the default shown.
 const SETTINGS = [
   {
     env: 'RALPH_MODEL',
     label: 'Modelo que implementa',
-    value: env('RALPH_MODEL', 'sonnet'),
+    value: process.env.RALPH_MODEL,
     validate: isText,
   },
   {
     env: 'RALPH_REVIEW_MODEL',
     label: 'Modelo que revisa',
-    value: env('RALPH_REVIEW_MODEL', 'opus'),
+    value: process.env.RALPH_REVIEW_MODEL,
     validate: isText,
   },
   {
     env: 'RALPH_MAX_ATTEMPTS',
     label: 'Tentativas por fase',
-    value: env('RALPH_MAX_ATTEMPTS', '3'),
+    value: process.env.RALPH_MAX_ATTEMPTS,
     validate: (value) =>
       /^[1-9]\d*$/.test(value) || 'Informe um número a partir de 1.',
   },
   {
     env: 'RALPH_TIMEOUT',
     label: 'Limite de cada sessão (ex.: 30m, 1h)',
-    value: env('RALPH_TIMEOUT', '30m'),
+    value: process.env.RALPH_TIMEOUT,
     validate: (value) =>
       /^[1-9]\d*[smh]$/.test(value) || 'Use um número seguido de s, m ou h.',
   },
   {
     env: 'RALPH_BASE_BRANCH',
     label: 'Branch de destino do PR',
-    value: env('RALPH_BASE_BRANCH', 'main'),
+    value: process.env.RALPH_BASE_BRANCH,
     validate: isText,
   },
   {
     env: 'RALPH_NOTIFY_CMD',
     label: 'Comando de notificação (por fase e no fim)',
-    value: env('RALPH_NOTIFY_CMD', NOTIFIER),
+    value: process.env.RALPH_NOTIFY_CMD || NOTIFIER,
     validate: () => true,
   },
   {
     env: 'RALPH_MAX_COST',
     label: 'Teto de custo da execução em US$ (vazio: sem teto)',
-    value: env('RALPH_MAX_COST', ''),
+    value: process.env.RALPH_MAX_COST,
     validate: (value) =>
       value === '' ||
       /^\d+(\.\d+)?$/.test(value) ||
@@ -75,7 +82,7 @@ const SETTINGS = [
   {
     key: 'pr',
     label: 'Fazer push e abrir PR no fim (s/n)',
-    value: 'n',
+    value: process.env.RALPH_OPEN_PR === '1' ? 's' : 'n',
     validate: isYesNo,
   },
 ];
@@ -260,6 +267,7 @@ async function main() {
         setting.value,
       ]),
     ),
+    RALPH_OPEN_PR: isYes(value('pr')) ? '1' : '0',
     RALPH_NO_PANEL: mode === '2' ? '' : '1',
     ...branch.env,
   });
