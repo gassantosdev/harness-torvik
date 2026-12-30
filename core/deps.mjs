@@ -1,0 +1,147 @@
+// Which dependency changes a phase may make. Shared by the hook, which blocks
+// the command, and by loop.sh, which checks package.json afterwards.
+//
+// Usage (called by loop.sh only):
+//   node core/deps.mjs snapshot [package.json]      (stdin without a file)
+//   node core/deps.mjs check <snapshot> <approved> <removable>
+//   node core/deps.mjs unused
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const SECTIONS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+];
+
+/** Needed without an import: command line tools and peers of other libs. */
+const IMPLICIT = new Map([
+  ['react-dom', 'next'],
+  ['styled-components', 'sanity'],
+  ['eslint', ''],
+  ['eslint-config-next', ''],
+  ['supabase', ''],
+  ['typescript', ''],
+]);
+const CODE = ['*.ts', '*.tsx', '*.js', '*.mjs', '*.cjs', '*.css'];
+
+export const parseList = (text) =>
+  (text ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+/** "next@16" → { name: 'next', version: '16' }; scopes keep their first "@". */
+export function parseSpec(spec) {
+  const at = spec.lastIndexOf('@');
+  return at > 0
+    ? { name: spec.slice(0, at), version: spec.slice(at + 1) }
+    : { name: spec, version: '' };
+}
+
+/**
+ * An approval without a version accepts any. With one ("next@16"), the request
+ * must state a version inside it: "next", "next@latest" and "next@17" are refused.
+ */
+export function isApproved({ name, version }, approvals) {
+  const approval = approvals.map(parseSpec).find((entry) => entry.name === name);
+  if (!approval) return false;
+  if (!approval.version) return true;
+  const requested = version.replace(/^[\^~=v\s]+/, '');
+  return (
+    requested === approval.version || requested.startsWith(`${approval.version}.`)
+  );
+}
+
+function versionsOf(text) {
+  const manifest = JSON.parse(text);
+  return new Map(
+    SECTIONS.flatMap((section) => Object.entries(manifest[section] ?? {})),
+  );
+}
+
+/** The changes from one manifest to another that the phase did not approve. */
+export function findViolations(before, after, approvals, removable) {
+  const changed = [...after]
+    .filter(([name, version]) => before.get(name) !== version)
+    .filter(([name, version]) => !isApproved({ name, version }, approvals))
+    .map(([name, version]) => `${name}@${version} fora da lista aprovada`);
+  const removed = [...before.keys()]
+    .filter((name) => !after.has(name) && !removable.includes(name))
+    .map((name) => `${name} removida sem aprovação`);
+  return [...changed, ...removed];
+}
+
+/** The types of a lib go away with it: "@types/a__b" belongs to "@a/b". */
+const typedLib = (name) => {
+  const lib = name.replace('@types/', '');
+  return lib.includes('__') ? `@${lib.replace('__', '/')}` : lib;
+};
+
+/** Dependencies that no file of the project imports. */
+export function findUnused(names, sources) {
+  const isImported = (name) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const reference = new RegExp(`["']${escaped}(/[^"']*)?["']`);
+    return sources.some((source) => reference.test(source));
+  };
+  return names.filter((name) => {
+    if (name === '@types/node') return false;
+    if (name.startsWith('@types/')) return !names.includes(typedLib(name));
+    if (IMPLICIT.has(name)) {
+      const owner = IMPLICIT.get(name);
+      return owner !== '' && !names.includes(owner);
+    }
+    return !isImported(name);
+  });
+}
+
+function listUnused() {
+  const files = execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...CODE],
+    { encoding: 'utf8' },
+  );
+  const sources = files
+    .split('\n')
+    .filter((file) => file && existsSync(file))
+    .map((file) => readFileSync(file, 'utf8'));
+  const names = [...versionsOf(readFileSync('package.json', 'utf8')).keys()];
+  return findUnused(names, sources);
+}
+
+function main([command, file, approved, removable]) {
+  if (command === 'snapshot') {
+    const text = !file || existsSync(file) ? readFileSync(file ?? 0, 'utf8') : '';
+    for (const [name, version] of versionsOf(text.trim() || '{}'))
+      console.log(`${name} ${version}`);
+    return 0;
+  }
+  if (command === 'unused') {
+    const unused = listUnused();
+    if (unused.length > 0)
+      console.log(
+        `Libs sem uso no código: ${unused.join(', ')}. Remova as aprovadas em "Dependências removidas"; se faltar aprovação, reporte.`,
+      );
+    return unused.length > 0 ? 1 : 0;
+  }
+  const before = new Map(
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)]),
+  );
+  const violations = findViolations(
+    before,
+    versionsOf(readFileSync('package.json', 'utf8')),
+    parseList(approved),
+    parseList(removable),
+  );
+  if (violations.length > 0) console.log(violations.join('; '));
+  return violations.length > 0 ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv.slice(2));

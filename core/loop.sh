@@ -1,0 +1,683 @@
+#!/usr/bin/env bash
+# Ralph Loop: one fresh agent execution per phase. The script, not the agent,
+# decides whether a phase is done.
+#
+# Usage: core/loop.sh <phases.md> [--pr] [--branch-plan]
+#   --branch-plan  only prints which branch would be used (for the menu)
+#
+# One branch per feature: feat/<phases file name>. On a branch of another work
+# the script never guesses: set RALPH_BRANCH.
+#
+# Environment:
+#   RALPH_AGENT_CMD     agent command (default: claude; the harness tests use a fake one)
+#   RALPH_MODEL         model that implements (default: sonnet)
+#   RALPH_REVIEW_MODEL  model that reviews (default: opus)
+#   RALPH_MAX_ATTEMPTS  attempts per phase (default: 3)
+#   RALPH_TIMEOUT       limit of one execution (default: 30m)
+#   RALPH_BASE_BRANCH   branch the PR targets and new branches start from (default: main)
+#   RALPH_BRANCH        on a branch of another work: base (new branch from the base),
+#                       current (new branch from here) or here (use this branch)
+#   RALPH_NOTIFY_CMD    called per phase and at the end as: cmd <phase|success|failure> <title> [details]
+#                       (default: notify/webhook.sh; set empty to disable)
+#   RALPH_NO_PANEL=1    plain log lines instead of the live panel
+#   RALPH_ROADMAP       roadmap updated with the status (default: .harness/specs/roadmap.md)
+#   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
+#   RALPH_IN_ROADMAP, RALPH_BUDGET_ID, RALPH_ROADMAP_STATE are set by roadmap.mjs
+#
+# State for the panel (watch.mjs) goes to .ralph/: one folder per
+# run with events.jsonl and the session streams, and costs.tsv for every run.
+set -uo pipefail
+
+SELF=$(realpath "${BASH_SOURCE[0]}")
+# The installation, outside the project the loop works on.
+HARNESS=$(dirname "$(dirname "$SELF")")
+
+AGENT_CMD=${RALPH_AGENT_CMD:-claude}
+MODEL=${RALPH_MODEL:-sonnet}
+REVIEW_MODEL=${RALPH_REVIEW_MODEL:-opus}
+MAX_ATTEMPTS=${RALPH_MAX_ATTEMPTS:-3}
+TIMEOUT=${RALPH_TIMEOUT:-30m}
+BASE_BRANCH=${RALPH_BASE_BRANCH:-main}
+PROMPT_FILE=$HARNESS/claude/prompts/implement-phase.md
+FEEDBACK_LINES=80
+WATCH=$HARNESS/core/watch.mjs
+PANEL_PID=''
+ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
+DEPS_TOOL=$HARNESS/core/deps.mjs
+RULES_TOOL=$HARNESS/core/rules.mjs
+NOTIFY_CMD=${RALPH_NOTIFY_CMD-$HARNESS/notify/webhook.sh}
+ROADMAP=${RALPH_ROADMAP:-.harness/specs/roadmap.md}
+MAX_COST=${RALPH_MAX_COST:-}
+# Errors that would hit every feature of a roadmap: quota, budget, install.
+FATAL=0
+
+log() {
+  [[ -z ${RUN_DIR:-} ]] || printf '[ralph] %s\n' "$*" >>"$RUN_DIR/ralph.log"
+  # The panel owns the screen.
+  [[ -n $PANEL_PID ]] || printf '[ralph] %s\n' "$*"
+}
+
+# event <type> [jq arguments...] <jq object with the other fields>
+event() {
+  local type=$1
+  shift
+  jq -cn --arg type "$type" --argjson t "$(date +%s)" "${@:1:$#-1}" \
+    "{type: \$type, t: \$t} + ${!#}" >>"$RUN_DIR/events.jsonl"
+}
+
+phase_event() {
+  event phase --argjson n "$1" --arg status "$2" --argjson attempt "${3:-0}" \
+    '{n: $n, status: $status} + (if $attempt > 0 then {attempt: $attempt} else {} end)'
+}
+
+check_event() {
+  event check --argjson n "$1" --arg name "$2" --arg status "$3" '{n: $n, name: $name, status: $status}'
+}
+
+# Records the end of the run, lets the panel draw it and prints the costs.
+finish_run() {
+  [[ -n ${RUN_DIR:-} ]] || return 0
+  event end --arg status "$1" --arg message "$2" '{status: $status, message: $message}'
+  if [[ -n $PANEL_PID ]]; then
+    wait "$PANEL_PID" 2>/dev/null
+    PANEL_PID=''
+  else
+    node "$WATCH" --costs --run "$RUN_DIR"
+  fi
+}
+
+feature_name() {
+  [[ -n ${DOC:-} ]] || return 0
+  basename "$DOC" .md | sed 's/^fases-//'
+}
+
+notify() {
+  [[ -n ${NOTIFY_CMD:-} ]] || return 0
+  "$NOTIFY_CMD" "$1" "$2" "${3:-}" || log "aviso: a notificação falhou."
+}
+
+die() {
+  [[ -z ${PHASE_N:-} || -z ${RUN_DIR:-} ]] || phase_event "$PHASE_N" failed
+  finish_run failure "$*"
+  log "PAROU: $*" >&2
+  [[ -n ${RUN_DIR:-} ]] && log "Logs em $RUN_DIR" >&2
+  notify failure "$*" "$(feature_name)"
+  [[ $FATAL == 1 && ${RALPH_IN_ROADMAP:-} == 1 ]] && exit 3
+  exit 1
+}
+
+fatal() {
+  FATAL=1
+  die "$@"
+}
+
+# Ctrl+C. The agent runs under `timeout`, in its own process group, so the
+# terminal signal never reaches it: the loop has to stop it.
+AGENT_PID=''
+interrupt() {
+  trap '' INT TERM
+  if [[ -n $AGENT_PID ]]; then
+    kill "$AGENT_PID" 2>/dev/null
+    wait "$AGENT_PID" 2>/dev/null
+  fi
+  rm -f .ralph/pause
+  fatal "parado pelo usuário."
+}
+trap interrupt INT TERM
+
+# --- arguments and environment ------------------------------------------------
+
+DOC=''
+OPEN_PR=0
+PLAN_ONLY=0
+for arg in "$@"; do
+  case $arg in
+    --pr) OPEN_PR=1 ;;
+    --branch-plan) PLAN_ONLY=1 ;;
+    -*) die "opção desconhecida: $arg" ;;
+    *) DOC=$arg ;;
+  esac
+done
+[[ -n $DOC ]] || die "uso: torvik <fases.md> [--pr]"
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "não é um repositório git."
+[[ -f $DOC ]] || die "documento de fases não encontrado: $DOC"
+DOC=$(realpath --relative-to="$ROOT" "$DOC")
+cd "$ROOT" || die "não consegui entrar em $ROOT"
+# A delivered feature is archived as entregas/<name>/fases.md. DOC stays the
+# original path, which the ledger of phases carries.
+if [[ $DOC =~ ^(.*)/entregas/([^/]+)/fases\.md$ ]]; then
+  DOC=${BASH_REMATCH[1]}/fases-${BASH_REMATCH[2]}.md
+fi
+
+archived_doc() {
+  local name
+  name=$(basename "$DOC" .md)
+  printf '%s\n' "$(dirname "$DOC")/entregas/${name#fases-}/fases.md"
+}
+
+# Where the document is now: the original path or the archive.
+doc_file() {
+  if [[ -f $DOC ]]; then printf '%s\n' "$DOC"; else archived_doc; fi
+}
+
+for tool in git jq node timeout sha256sum "$AGENT_CMD"; do
+  command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
+done
+[[ -f $PROMPT_FILE ]] || die "instruções do agente não encontradas: $PROMPT_FILE"
+# Headless mode silently ignores an invalid settings file, hooks included.
+for file in .claude/settings.json .claude/settings.local.json; do
+  [[ ! -f $file ]] || jq empty "$file" 2>/dev/null || die "$file não é um JSON válido."
+done
+
+mapfile -t PHASES < <(grep -oE '^## Fase [0-9]+' "$(doc_file)" | awk '{print $3}')
+((${#PHASES[@]} > 0)) || die "o documento não tem fases ('## Fase N')."
+
+# Passed inline: the project keeps its own .claude, and no copy of these rules
+# stays where the agent could change it.
+RULES_SETTINGS=$(node "$RULES_TOOL" settings) || die "não consegui ler as regras do harness."
+RULES_AGENTS=$(node "$RULES_TOOL" agents) || die "não consegui ler os agentes do harness."
+
+# --- isolation ----------------------------------------------------------------
+
+# The harness is a local tool: nothing of it may reach a commit. The exclude
+# file belongs to this clone, so not even .gitignore mentions it.
+LOCAL_PATHS=(/.harness/ /.claude/ /.ralph/ /CLAUDE.md /AGENTS.md)
+EXCLUDE_FILE=$(git rev-parse --git-path info/exclude)
+mkdir -p "$(dirname "$EXCLUDE_FILE")" .ralph
+for path in "${LOCAL_PATHS[@]}"; do
+  grep -qxF "$path" "$EXCLUDE_FILE" 2>/dev/null || printf '%s\n' "$path" >>"$EXCLUDE_FILE"
+done
+[[ -z $(git ls-files -- "${LOCAL_PATHS[@]/#\//}") ]] ||
+  die "há arquivos do harness versionados: $(git ls-files -- "${LOCAL_PATHS[@]/#\//}" | head -n 3 | paste -sd' ' -)"
+
+# Phases already committed: document#phase, author time and subject. A rebase
+# keeps both, so it does not make the loop repeat a phase.
+LEDGER=.ralph/phases.tsv
+
+# phase_on <ref or range> <phase>
+phase_on() {
+  local key
+  [[ -f $LEDGER ]] || return 1
+  while IFS= read -r key; do
+    grep -qxF "$key" <<<"$(git log --format='%at %s' "$1" -- 2>/dev/null)" && return 0
+  done < <(awk -F'\t' -v id="$DOC#$2" '$1 == id { print $2 }' "$LEDGER")
+  return 1
+}
+
+# --- branch -------------------------------------------------------------------
+
+TARGET_BRANCH=feat/$(basename "$DOC" .md | sed 's/^fases-//')
+branch=$(git branch --show-current)
+
+# A branch belongs to this document when the harness marked it or committed to it.
+owns() {
+  [[ $(git config --get "branch.$1.ralphDoc") == "$DOC" ]] ||
+    phase_on "$BASE_BRANCH..$1" "${PHASES[0]}"
+}
+
+# Sets PLAN (stay, here, switch, create, ask or blocked), PLAN_BRANCH, PLAN_START
+# and PLAN_NOTE.
+plan_branch() {
+  local choice=${RALPH_BRANCH:-}
+  PLAN_BRANCH=$TARGET_BRANCH PLAN_START='' PLAN_NOTE=''
+  if [[ -z $branch ]]; then
+    PLAN=blocked PLAN_NOTE='o repositório está sem branch (HEAD solto).'
+  elif [[ $branch != "$BASE_BRANCH" ]] && owns "$branch"; then
+    PLAN=stay PLAN_BRANCH=$branch
+  elif git rev-parse --verify -q "refs/heads/$TARGET_BRANCH" >/dev/null; then
+    if owns "$TARGET_BRANCH"; then
+      PLAN=switch PLAN_START=$TARGET_BRANCH
+    elif [[ $choice == here && $branch != "$BASE_BRANCH" ]]; then
+      PLAN=here PLAN_BRANCH=$branch
+    else
+      PLAN=blocked PLAN_NOTE="a branch $TARGET_BRANCH já existe e não foi criada pelo harness para este documento."
+    fi
+  elif [[ $branch == "$BASE_BRANCH" || $choice == base ]]; then
+    PLAN=create PLAN_START=$BASE_BRANCH
+  elif [[ $choice == current ]]; then
+    PLAN=create PLAN_START=$branch
+  elif [[ $choice == here ]]; then
+    PLAN=here PLAN_BRANCH=$branch
+  else
+    PLAN=ask PLAN_NOTE="a branch '$branch' não foi criada pelo harness para este documento."
+  fi
+}
+
+# Starts over on the new branch, with everything read again.
+restart_on() {
+  git switch -q "$@" || die "não consegui trocar de branch."
+  local current
+  current=$(git branch --show-current)
+  git config "branch.$current.ralphDoc" "$DOC"
+  git config --get "branch.$current.ralphBase" >/dev/null ||
+    git config "branch.$current.ralphBase" "$BASE_BRANCH"
+  if ((OPEN_PR)); then exec bash "$SELF" "$(doc_file)" --pr; fi
+  exec bash "$SELF" "$(doc_file)"
+}
+
+plan_branch
+if ((PLAN_ONLY)); then
+  printf '%s\t%s\t%s\t%s\t%s\n' "$PLAN" "$PLAN_BRANCH" "$branch" "$BASE_BRANCH" "$PLAN_NOTE"
+  exit 0
+fi
+
+[[ -z $(git status --porcelain) ]] || die "há mudanças não commitadas. Commite, guarde ou descarte antes."
+
+case $PLAN in
+  stay) ;;
+  here) git config "branch.$branch.ralphDoc" "$DOC" ;;
+  switch)
+    log "Retomando a branch $PLAN_BRANCH."
+    restart_on "$PLAN_BRANCH"
+    ;;
+  create)
+    log "Criando a branch $PLAN_BRANCH a partir de $PLAN_START."
+    restart_on -c "$PLAN_BRANCH" "$PLAN_START"
+    ;;
+  ask) die "$PLAN_NOTE Defina RALPH_BRANCH=base, current ou here, ou rode o torvik sem argumentos." ;;
+  *) die "$PLAN_NOTE" ;;
+esac
+log "Branch: $branch."
+
+# The .env.local of this project points to production. Next.js never replaces a
+# variable that is already set, even empty: nothing the agent or the checks run
+# writes comments, sends e-mail or records analytics. Sanity stays readable.
+export SUPABASE_URL='' SUPABASE_SERVICE_ROLE_KEY='' RESEND_API_KEY='' \
+  NEXT_PUBLIC_POSTHOG_KEY='' SANITY_REVALIDATE_SECRET='' SANITY_AUTH_TOKEN='' \
+  NEXT_TELEMETRY_DISABLED=1
+
+# Branches of an upgrade have different locks: node_modules must follow the one
+# checked out, or the checks would run on the versions of another branch.
+LOCK_MARK=node_modules/.ralph-lock
+lock_hash() { sha256sum package-lock.json | cut -d' ' -f1; }
+
+mark_installed() {
+  [[ ! -f package-lock.json || ! -d node_modules ]] || lock_hash >"$LOCK_MARK"
+}
+
+sync_dependencies() {
+  [[ -f package-lock.json ]] || return 0
+  [[ -f $LOCK_MARK && $(cat "$LOCK_MARK") == "$(lock_hash)" ]] && return 0
+  log "Instalando as dependências desta branch (npm ci)."
+  npm ci --no-audit --no-fund >.ralph/npm-ci.log 2>&1 ||
+    fatal "o npm ci falhou. Veja .ralph/npm-ci.log."
+  mark_installed
+}
+mkdir -p .ralph
+sync_dependencies
+
+RUN_DIR=.ralph/$(date +%Y%m%d-%H%M%S)-$$
+mkdir -p "$RUN_DIR"
+BUDGET_ID=${RALPH_BUDGET_ID:-$(basename "$RUN_DIR")}
+
+# --- phase document -----------------------------------------------------------
+
+phase_section() {
+  awk -v n="$1" '/^## / { p = ($0 ~ "^## Fase " n "([^0-9]|$)") } p' "$(doc_file)"
+}
+
+# listed_deps <phase> <aprovadas|removidas>
+listed_deps() {
+  phase_section "$1" | grep "^Dependências $2:" | grep -oE '`[^`]+`' | tr -d '`' | paste -sd, - || true
+}
+
+# --- guards -------------------------------------------------------------------
+
+harness_hash() {
+  {
+    {
+      find .claude .harness "$HARNESS"/{core,claude,notify} -type f 2>/dev/null
+      printf '%s\n' "$DOC"
+      [[ ! -f $ROADMAP ]] || printf '%s\n' "$ROADMAP"
+    } | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
+  } | sha256sum
+}
+
+check_guards() {
+  local violations
+  [[ $(harness_hash) == "$HARNESS_HASH" ]] || die "o harness ou o documento de fases foi alterado."
+  violations=$(node "$DEPS_TOOL" check "$RUN_DIR/deps-before.txt" "$DEPS" "$REMOVABLE") ||
+    die "dependências: ${violations:-não consegui ler o package.json}."
+  if git status --porcelain --untracked-files=no -- supabase/migrations | grep -qE '^.?[MDR]'; then
+    die "uma migration existente foi alterada. Crie uma nova."
+  fi
+}
+
+# --- agent and checks ---------------------------------------------------------
+
+record_cost() {
+  local out=$1 role=$2 attempt=$3 seconds=$4 usd
+  usd=$(jq -r '.total_cost_usd // empty' "$out" 2>/dev/null)
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$DOC" "$(basename "$RUN_DIR")" "$PHASE_N" \
+    "$role" "$attempt" "$usd" "$((seconds * 1000))" "$BUDGET_ID" >>.ralph/costs.tsv
+}
+
+# What is left of the budget of this execution; stops when nothing is.
+remaining_budget() {
+  local spent
+  spent=$(awk -F'\t' -v id="$BUDGET_ID" '$8 == id { sum += $6 } END { printf "%.4f", sum }' .ralph/costs.tsv 2>/dev/null)
+  awk -v max="$MAX_COST" -v spent="${spent:-0}" 'BEGIN { left = max - spent; if (left <= 0) exit 1; printf "%.2f", left }'
+}
+
+# The panel's [p] creates the flag: the loop waits before its next step.
+wait_if_paused() {
+  [[ -f .ralph/pause ]] || return 0
+  event pause --arg status waiting '{status: $status}'
+  while [[ -f .ralph/pause ]]; do sleep 1; done
+  event pause --arg status resumed '{status: $status}'
+}
+
+# run_agent <output> <role> <attempt> <prompt> [extra claude arguments...]
+run_agent() {
+  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left
+  local -a budget=()
+  shift 4
+  if [[ -n $MAX_COST ]]; then
+    left=$(remaining_budget) || fatal "o teto de custo de US\$ $MAX_COST foi atingido."
+    # Claude Code also stops the session itself when it reaches the limit.
+    budget=(--max-budget-usd "$left")
+  fi
+  stream=${out%.json}.stream.jsonl
+  : >"$stream"
+  event stream --argjson n "$PHASE_N" --arg role "$role" --arg file "$stream" '{n: $n, role: $role, file: $file}'
+  started=$(date +%s)
+  # In the background so that the trap runs while the session is still going.
+  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} \
+    ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
+    timeout "$TIMEOUT" "$AGENT_CMD" -p "$prompt" \
+    --output-format stream-json --verbose \
+    --permission-mode dontAsk \
+    --setting-sources project,local \
+    --strict-mcp-config \
+    --settings "$RULES_SETTINGS" --agents "$RULES_AGENTS" \
+    ${budget[@]+"${budget[@]}"} \
+    "$@" </dev/null >"$stream" 2>"$out.err" &
+  AGENT_PID=$!
+  wait "$AGENT_PID"
+  status=$?
+  AGENT_PID=''
+  # The last "result" event is the answer; a fake agent may print a bare object.
+  jq -cR 'fromjson? | select(.type? == "result")' "$stream" | tail -n 1 >"$out"
+  [[ -s $out ]] || tail -n 1 "$stream" >"$out"
+  record_cost "$out" "$role" "$attempt" "$(($(date +%s) - started))"
+  ((status != 124)) || die "a execução passou do limite de $TIMEOUT."
+  if ((status != 0)) || [[ $(jq -r '.is_error // false' "$out" 2>/dev/null) != false ]]; then
+    local message
+    message=$(jq -r '.result // empty' "$out" 2>/dev/null)
+    fatal "o agente encerrou com erro (cota, API ou limite): ${message:-$(tail -n 5 "$out.err")}"
+  fi
+}
+
+has_e2e() {
+  jq -e '.scripts["test:e2e"]' package.json >/dev/null 2>&1
+}
+
+is_last_phase() {
+  [[ $1 == "${PHASES[-1]}" ]]
+}
+
+# Status in the phases document and the roadmap, and the delivery summary.
+record_delivery() {
+  local phase=$1 done=0 p cost=''
+  for p in "${PHASES[@]}"; do
+    if [[ $p == "$phase" ]] || phase_done "$p"; then done=$((done + 1)); fi
+  done
+  ((done < ${#PHASES[@]})) || cost=$(node "$WATCH" --costs --run "$RUN_DIR")
+  node "$ROADMAP_TOOL" record --doc "$DOC" --roadmap "$ROADMAP" --phase "$phase" \
+    --done "$done" --total "${#PHASES[@]}" --branch "$branch" \
+    --report "$RUN_DIR/fase-$phase-relatorio.md" ${cost:+--cost "$cost"} ||
+    die "não consegui registrar a entrega da fase $phase."
+}
+
+run_checks() {
+  local phase=$1 report=$2 failed=0
+  : >"$report"
+  wait_if_paused
+  # check <panel name> <command...>
+  check() {
+    local name=$1 output
+    shift
+    check_event "$phase" "$name" run
+    if output=$("$@" 2>&1); then
+      check_event "$phase" "$name" pass
+    else
+      failed=1
+      check_event "$phase" "$name" fail
+      printf '### Falhou: %s\n%s\n' "$*" "$(tail -n "$FEEDBACK_LINES" <<<"$output")" >>"$report"
+    fi
+  }
+  # A manual edit of package.json leaves the lock behind, and an upgrade may
+  # leave a peer out of range: both only show up on the deploy.
+  if [[ -f package-lock.json && -n $(git status --porcelain -- package.json package-lock.json) ]]; then
+    check dependencias check_dependencies
+  fi
+  check libs-sem-uso node "$DEPS_TOOL" unused
+  check lint npm run lint
+  check testes npm test
+  check build npm run build
+  if phase_section "$phase" | grep -q 'npm run test:e2e' || { is_last_phase "$phase" && has_e2e; }; then
+    check e2e npm run test:e2e
+    ! is_last_phase "$phase" || E2E_DONE=1
+  fi
+  return "$failed"
+}
+
+check_dependencies() {
+  npm ls --depth=0 && npm ci --dry-run --ignore-scripts --no-audit --no-fund
+}
+
+has_new_test() {
+  if phase_section "$1" | grep -q 'Exceção aprovada'; then
+    [[ -n $(git status --porcelain) ]]
+  else
+    git status --porcelain --untracked-files=all | grep -qE '\.(spec|e2e-spec|test)\.tsx?$'
+  fi
+}
+
+phase_done() {
+  phase_on HEAD "$1"
+}
+
+run_phase() {
+  local n=$1 attempt feedback='' prompt result verdict
+  local -a allowed
+  PHASE_N=$n
+  DEPS=$(listed_deps "$n" aprovadas)
+  REMOVABLE=$(listed_deps "$n" removidas)
+  allowed=()
+  [[ -z $DEPS ]] || allowed+=('Bash(npm install:*)')
+  [[ -z $REMOVABLE ]] || allowed+=('Bash(npm uninstall:*)')
+
+  node "$DEPS_TOOL" snapshot package.json >"$RUN_DIR/deps-before.txt" || die "não consegui ler o package.json."
+  HARNESS_HASH=$(harness_hash)
+
+  for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+    wait_if_paused
+    log "Fase $n, tentativa $attempt de $MAX_ATTEMPTS: implementando."
+    phase_event "$n" running "$attempt"
+    prompt="$(cat "$PROMPT_FILE")
+
+Documento de fases: $DOC
+Fase a implementar: $n"
+    [[ -z $feedback ]] || prompt+="
+
+A tentativa anterior foi reprovada. O trabalho dela continua nos arquivos. Corrija:
+
+$feedback"
+
+    result=$RUN_DIR/fase-$n-tentativa-$attempt.json
+    run_agent "$result" implement "$attempt" "$prompt" --model "$MODEL" ${allowed[@]+--allowedTools "${allowed[@]}"}
+    jq -r '.result // empty' "$result" >"$RUN_DIR/fase-$n-relatorio.md"
+    if grep -q '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md"; then
+      die "fase $n bloqueada: $(grep -m1 '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md")"
+    fi
+    check_guards
+
+    log "Fase $n: conferindo."
+    if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md"; then
+      feedback=$(cat "$RUN_DIR/fase-$n-checagens-$attempt.md")
+      log "Fase $n: checagens falharam."
+      continue
+    fi
+    if ! has_new_test "$n"; then
+      feedback='Não há teste novo ou alterado que comprove a fase.'
+      log "Fase $n: sem teste."
+      continue
+    fi
+
+    wait_if_paused
+    log "Fase $n: revisando."
+    result=$RUN_DIR/fase-$n-revisao-$attempt.json
+    check_event "$n" revisor run
+    run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC." --agent torvik-reviewer --model "$REVIEW_MODEL"
+    check_guards
+    verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
+    if [[ $verdict != APROVADO ]]; then
+      check_event "$n" revisor fail
+      feedback=$(jq -r '.result // empty' "$result")
+      log "Fase $n: reprovada pelo reviewer."
+      continue
+    fi
+    check_event "$n" revisor pass
+
+    # Kept out of the commit, and here so that a resumed loop can describe the
+    # phases of earlier runs.
+    mkdir -p .ralph/reports
+    grep -v '^RALPH-TASK' "$RUN_DIR/fase-$n-relatorio.md" >"$(report_file "$n")"
+    git add -A && git commit -q -m "$(commit_subject "$n")" || die "o commit da fase $n falhou."
+    printf '%s#%s\t%s\n' "$DOC" "$n" "$(git log -1 --format='%at %s')" >>"$LEDGER"
+    record_delivery "$n"
+    mark_installed
+    log "Fase $n: commitada."
+    phase_event "$n" done
+    notify phase "Fase $n de ${#PHASES[@]}: $(phase_title "$n")" "$(feature_name)"
+    return 0
+  done
+  die "a fase $n falhou $MAX_ATTEMPTS vezes. Os arquivos ficaram como estão."
+}
+
+# --- description and pull request -----------------------------------------------
+
+phase_title() {
+  grep -m1 -E "^## Fase $1([^0-9]|$)" "$(doc_file)" | sed -E "s/^## Fase $1[: ]*//"
+}
+
+report_file() {
+  printf '.ralph/reports/%s-%s.md\n' "$(feature_name)" "$1"
+}
+
+phase_report() {
+  [[ ! -f $(report_file "$1") ]] || cat "$(report_file "$1")"
+}
+
+# commit_subject <phase>: the "Commit:" line of the phase.
+commit_subject() {
+  local subject
+  subject=$(phase_section "$1" | grep -m1 '^Commit:' | grep -oE '`[^`]+`' | tr -d '`' || true)
+  printf '%s\n' "${subject:-feat($(feature_name)): $(phase_title "$1")}"
+}
+
+# Title and description of what the branch delivers: kept in the local branch
+# description and used by the pull request.
+describe_branch() {
+  local title n items new_deps migrations variables
+  title=$(grep -m1 '^# ' "$(doc_file)" | sed -E 's/^# (Fases: )?//')
+  PR_TITLE="feat: ${title:-$(basename "$DOC" .md)}"
+
+  new_deps=$(comm -13 <(git show "$BASE_BRANCH:package.json" 2>/dev/null | node "$DEPS_TOOL" snapshot | sort) \
+    <(node "$DEPS_TOOL" snapshot package.json | sort))
+  migrations=$(git diff --name-only --diff-filter=A "$BASE_BRANCH...HEAD" -- supabase/migrations | awk -F/ '{print $3}' | sort -u)
+  variables=$(git diff "$BASE_BRANCH...HEAD" -- .env.example | sed -nE 's/^\+([A-Z][A-Z0-9_]*)=.*/\1/p')
+
+  {
+    printf '## O que foi feito\n'
+    for n in "${PHASES[@]}"; do
+      printf '\n### %s\n\n' "$(phase_title "$n")"
+      phase_report "$n" | awk '/^#+ /{ on = /O que foi feito/; next } on'
+    done
+
+    printf '\n## Dependências\n\n'
+    [[ -z $new_deps ]] || sed 's/^/- lib nova ou atualizada: /' <<<"$new_deps"
+    [[ -z $migrations ]] || sed 's/^/- migration a aplicar: /' <<<"$migrations"
+    [[ -z $variables ]] || sed 's/^/- variável de ambiente nova: /' <<<"$variables"
+    [[ -n $new_deps$migrations$variables ]] || printf -- '- Nenhuma lib, migration ou variável nova.\n'
+
+    printf '\n## Pontos de atenção\n\n'
+    items=$(for n in "${PHASES[@]}"; do
+      ! phase_section "$n" | grep -q 'Exceção aprovada' || printf -- '- %s: sem teste automatizado, confira à mão.\n' "$(phase_title "$n")"
+      phase_report "$n" | awk '/^#+ /{ on = /Pontos de atenção/; next } on && NF'
+    done)
+    printf '%s\n' "${items:-- Nenhum registrado.}"
+
+    printf '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
+  } >"$RUN_DIR/pr.md"
+
+  git config "branch.$branch.description" "$PR_TITLE
+
+$(cat "$RUN_DIR/pr.md")"
+  log "Título e descrição da branch em $RUN_DIR/pr.md"
+}
+
+open_pull_request() {
+  local diff secret='(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY)'
+  diff=$(git diff "$BASE_BRANCH...HEAD") || die "não consegui comparar com $BASE_BRANCH."
+  if grep -qE "^\+(.*[^A-Za-z0-9])?$secret" <<<"$diff" || grep -qE "(^|[^A-Za-z0-9])$secret" "$RUN_DIR/pr.md"; then
+    die "o diff ou a descrição parece conter um segredo: push cancelado."
+  fi
+  if git diff --name-only "$BASE_BRANCH...HEAD" | grep -qE '(^|/)\.env($|\.(local|production)$)'; then
+    die "o diff contém um arquivo .env: push cancelado."
+  fi
+  git push -u origin "$branch" || die "o push falhou."
+  gh pr create --base "$BASE_BRANCH" --head "$branch" \
+    --title "$PR_TITLE" --body-file "$RUN_DIR/pr.md" || die "não consegui abrir o PR."
+}
+
+# --- main -----------------------------------------------------------------------
+
+# Phases and their tasks (table rows "| 1.1 ... |"), for the panel.
+phases_json() {
+  local n title tasks
+  for n in "${PHASES[@]}"; do
+    title=$(grep -m1 -E "^## Fase $n([^0-9]|$)" "$(doc_file)" | sed -E "s/^## Fase $n[: ]*//")
+    tasks=$(phase_section "$n" |
+      sed -nE 's/^\| *([0-9]+\.[0-9]+) +([^|]*[^| ]) *\|.*/\1\t\2/p' |
+      jq -Rn '[inputs | split("\t") | {id: .[0], title: .[1]}]')
+    jq -cn --argjson n "$n" --arg title "$title" --argjson tasks "$tasks" '{n: $n, title: $title, tasks: $tasks}'
+  done | jq -s .
+}
+
+printf '%s\n' "$RUN_DIR" >.ralph/current
+[[ ${RALPH_IN_ROADMAP:-} == 1 ]] || rm -f .ralph/pause
+event run --arg doc "$DOC" --arg roadmap "${RALPH_ROADMAP_STATE:-}" --argjson max "$MAX_ATTEMPTS" \
+  --argjson phases "$(phases_json)" '{doc: $doc, roadmapState: $roadmap, maxAttempts: $max, phases: $phases}'
+if [[ -t 1 && ${RALPH_NO_PANEL:-} != 1 ]]; then
+  RALPH_PANEL=1 node "$WATCH" --run "$RUN_DIR" &
+  PANEL_PID=$!
+  trap '[[ -z $PANEL_PID ]] || kill "$PANEL_PID" 2>/dev/null' EXIT
+fi
+
+log "Para parar: Ctrl+C."
+E2E_DONE=0
+for n in "${PHASES[@]}"; do
+  if phase_done "$n"; then
+    log "Fase $n: já commitada, pulando."
+    phase_event "$n" skipped
+    continue
+  fi
+  run_phase "$n"
+done
+
+if ((E2E_DONE == 0)) && has_e2e; then
+  log "Testes de ponta a ponta."
+  npm run test:e2e >"$RUN_DIR/e2e.log" 2>&1 || die "o test:e2e falhou no fim. Nenhum PR foi aberto."
+fi
+
+PHASE_N=''
+# The panel stops before git and gh write to the terminal.
+finish_run success "Concluído: ${#PHASES[@]} fases."
+describe_branch
+((OPEN_PR == 0)) || open_pull_request
+
+log "Concluído: ${#PHASES[@]} fases."
+notify success "Concluído: ${#PHASES[@]} fases." "$(feature_name)"

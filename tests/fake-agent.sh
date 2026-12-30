@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Stands in for `claude` in the harness tests, so they spend no quota.
+# FAKE_MODE picks the behaviour; each implementation run is counted in FAKE_RUNS.
+if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
+  echo '{"type":"result","is_error":false,"result":"APROVADO","total_cost_usd":0.25}'
+  exit 0
+fi
+echo run >>"$FAKE_RUNS"
+printf '%s\0' "$@" >"$FAKE_RUNS.args"
+# A roadmap case can make one feature fail: FAKE_FAIL names its document.
+if [[ -n ${FAKE_FAIL:-} && "$*" == *"Documento de fases: $FAKE_FAIL"* ]]; then
+  FAKE_MODE=broken
+fi
+
+# set_deps <jq expression over package.json>
+set_deps() {
+  jq "$1" package.json >package.json.new && mv package.json.new package.json
+}
+
+case $FAKE_MODE in
+  pass) ;;
+  broken) touch build.flag ;;
+  red) touch red.flag ;;
+  upgrade) set_deps '.dependencies.next = "^16.5.3"' ;;
+  wrong-upgrade) set_deps '.dependencies.next = "^17.0.0"' ;;
+  remove) set_deps 'del(.dependencies.next)' && sed -i d app.ts ;;
+  design) echo x >>.harness/design/README.md ;;
+  migration) echo x >>supabase/migrations/1_init.sql ;;
+  next-dev) echo x >>AGENTS.md ;;
+  unused) sed -i d app.ts ;;
+  production-env)
+    if [[ -n $SUPABASE_URL$SUPABASE_SERVICE_ROLE_KEY$RESEND_API_KEY$NEXT_PUBLIC_POSTHOG_KEY || -z ${SUPABASE_URL+set} ]]; then
+      touch red.flag
+    fi
+    ;;
+  quota)
+    echo '{"is_error":true,"result":"usage limit reached"}'
+    exit 1
+    ;;
+esac
+echo x >>feature.spec.ts
+# Like the real stream: actions first, the result last.
+echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"RALPH-TASK 1.1 START\nRALPH-TASK 1.1 DONE"}]}}'
+echo '{"type":"result","is_error":false,"result":"pronto","total_cost_usd":0.5}'

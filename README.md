@@ -2,7 +2,16 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em planejamento. Ainda não há código.
+**Situação:** em desenvolvimento, na etapa 1 do plano. O código veio do `portfolio` e ainda tem partes fixas dele, que passam para a configuração na tarefa 1.4. Não há comando instalado: ele chega na 1.6.
+
+| Pasta | O que tem |
+|---|---|
+| `core/` | Loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
+| `claude/` | Hooks, permissões, agentes e instruções, carregados de fora do projeto |
+| `notify/` | Envio do evento |
+| `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
+
+`npm test` roda tudo sem gastar cota. Rode também quando o Claude Code mudar de versão.
 
 | Documento | Conteúdo |
 |---|---|

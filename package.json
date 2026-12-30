@@ -1,0 +1,9 @@
+{
+  "name": "torvik",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Harness para o Claude Code usado por vários projetos",
+  "scripts": {
+    "test": "node --test --test-concurrency=4 tests/*.harness.mjs"
+  }
+}

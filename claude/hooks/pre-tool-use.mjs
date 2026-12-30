@@ -1,0 +1,199 @@
+// PreToolUse: blocks destructive commands and secret access. Exit 2 blocks the call.
+// Text matching catches common mistakes, not someone determined to bypass it.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { isApproved, parseList, parseSpec } from '../../core/deps.mjs';
+
+const IS_LOOP = process.env.RALPH_LOOP === '1';
+const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+const APPROVED_DEPS = parseList(process.env.RALPH_DEPS);
+const REMOVABLE_DEPS = parseList(process.env.RALPH_DEPS_REMOVE);
+const GENERATED_DIRS = ['coverage', '.next', 'test-results', 'playwright-report'];
+// The harness tests and the design are protected too: the loop must not change
+// its own grade nor the reference it is compared with.
+const HARNESS_PATHS = [
+  '.claude/',
+  '.harness/',
+  '.ralph/',
+  'CLAUDE.md',
+  'AGENTS.md',
+];
+
+function block(reason) {
+  process.stderr.write(`Bloqueado pelo harness: ${reason}\n`);
+  process.exit(2);
+}
+
+function isSecretFile(filePath) {
+  const name = path.basename(filePath);
+  return /^\.env(\..+)?$/.test(name) && name !== '.env.example';
+}
+
+function isProtectedPath(relativePath) {
+  const phasesDoc = process.env.RALPH_PHASES_DOC;
+  if (phasesDoc && relativePath === path.normalize(phasesDoc)) return true;
+  const roadmap = process.env.RALPH_ROADMAP;
+  if (roadmap && relativePath === path.normalize(roadmap)) return true;
+  return HARNESS_PATHS.some((entry) =>
+    entry.endsWith('/') ? relativePath.startsWith(entry) : relativePath === entry,
+  );
+}
+
+function checkFile(toolName, filePath) {
+  if (!filePath) return;
+  if (isSecretFile(filePath)) block('o arquivo .env não pode ser lido nem alterado.');
+  if (!IS_LOOP) return;
+
+  const relativePath = path.relative(PROJECT_DIR, path.resolve(PROJECT_DIR, filePath));
+  if (relativePath.startsWith('..')) block('no loop, só arquivos do repositório.');
+  const isWrite = ['Edit', 'Write', 'NotebookEdit'].includes(toolName);
+  if (isWrite && isProtectedPath(relativePath)) {
+    block('no loop, o harness e o documento de fases não podem ser alterados.');
+  }
+}
+
+function currentBranch() {
+  try {
+    return execFileSync('git', ['branch', '--show-current'], {
+      cwd: PROJECT_DIR,
+      encoding: 'utf8',
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function checkRemove(segment) {
+  const words = segment.split(/\s+/);
+  const start = words.indexOf('rm');
+  if (start === -1) return;
+  const args = words.slice(start + 1);
+  const flags = args.filter((arg) => arg.startsWith('-')).join(' ');
+  const isRecursive = /(^|\s)-[a-zA-Z]*[rR]|--recursive/.test(flags);
+  const isForced = /(^|\s)-[a-zA-Z]*f|--force/.test(flags);
+  if (!isRecursive || !isForced) return;
+
+  const targets = args
+    .filter((arg) => !arg.startsWith('-'))
+    .map((arg) => arg.replace(/["']/g, '').replace(/^\.\//, '').replace(/\/+$/, ''));
+  const onlyGenerated = targets.every(
+    (target) =>
+      !target.includes('..') &&
+      GENERATED_DIRS.some((dir) => target === dir || target.startsWith(`${dir}/`)),
+  );
+  if (!onlyGenerated) block(`rm -rf só é permitido em ${GENERATED_DIRS.join(', ')}.`);
+}
+
+function checkGit(segment) {
+  const match = segment.match(/\bgit\b(?:\s+-[cC]\s+\S+|\s+--\S+)*\s+([a-z-]+)(.*)$/);
+  if (!match) return;
+  const [, subcommand, rest] = match;
+
+  if (subcommand === 'reset' && /--hard\b/.test(rest)) block('git reset --hard.');
+  if (subcommand === 'clean') block('git clean apaga arquivos não versionados.');
+  if (['checkout', 'restore'].includes(subcommand) && /(^|\s)\.(\s|$)/.test(rest)) {
+    block(`git ${subcommand} . descarta todas as mudanças.`);
+  }
+  if (subcommand === 'push') {
+    if (/(\s--force\b|\s--force-with-lease\b|\s-[a-zA-Z]*f\b|\s\+\S)/.test(rest)) {
+      block('git push --force.');
+    }
+    const namesMain = /(\s|:)(refs\/heads\/)?main(\s|$)/.test(rest);
+    const hasRefspec = rest.trim().split(/\s+/).filter((word) => word && !word.startsWith('-')).length > 1;
+    if (namesMain || (!hasRefspec && currentBranch() === 'main')) block('push na main.');
+  }
+  if (subcommand === 'merge' && currentBranch() === 'main') block('merge na main.');
+  if (subcommand === 'add' && /(\s-\w*f|--force\b|\.harness|\.claude|\.ralph)/.test(rest)) {
+    block('o harness é local e não vai para o Git.');
+  }
+  if (IS_LOOP && ['commit', 'push'].includes(subcommand)) {
+    block('no loop, commit e push são feitos pelo Torvik.');
+  }
+}
+
+function checkInstall(segment) {
+  if (/\bnpx\s+(-y|--yes)\b/.test(segment)) block('no loop, npx não baixa pacote novo.');
+  const match = segment.match(/\b(?:npm\s+(?:install|i|add)|(?:pnpm|yarn|bun)\s+add)\b(.*)$/);
+  if (!match) return;
+  // They hide the peer conflicts that an upgrade has to solve.
+  if (/(^|\s)(--force|-f|--legacy-peer-deps)(\s|=|$)/.test(match[1])) {
+    block('instalar com --force ou --legacy-peer-deps. Resolva o conflito de versões ou reporte.');
+  }
+  const unapproved = packagesIn(match[1]).filter((spec) => !isApproved(parseSpec(spec), APPROVED_DEPS));
+  if (unapproved.length > 0) {
+    block(
+      `lib ou versão fora da lista aprovada da fase: ${unapproved.join(', ')}. ` +
+        `Aprovadas: ${APPROVED_DEPS.join(', ') || 'nenhuma'}. Informe a versão, como next@16.`,
+    );
+  }
+}
+
+function packagesIn(text) {
+  return text
+    .split(/\s+/)
+    .map((word) => word.replace(/["']/g, ''))
+    .filter((word) => word && !word.startsWith('-') && !/^\d?>/.test(word));
+}
+
+function checkUninstall(segment) {
+  const match = segment.match(/\bnpm\s+(?:uninstall|remove|rm|un)\b(.*)$/);
+  if (!match) return;
+  const unapproved = packagesIn(match[1]).filter((name) => !REMOVABLE_DEPS.includes(name));
+  if (unapproved.length > 0) block(`remoção não aprovada na fase: ${unapproved.join(', ')}.`);
+}
+
+function checkCommand(command) {
+  // Commit messages may mention blocked words without running them.
+  const text = command.replace(/(\s(?:-m|--message)[\s=]+)("[^"]*"|'[^']*')/g, '$1MSG');
+
+  // Passing .env to a process is allowed; reading or printing it is not.
+  const withoutEnvFileFlag = text.replace(/--env-file(-if-exists)?[\s=]+(\S*\/)?\.env\b/g, '');
+  if (/(^|[\s/='"<>])\.env(?!\.example)(\.[\w-]+)?(?=$|[\s'";|&<>)*])/m.test(withoutEnvFileFlag)) {
+    block('o .env não pode ser lido, exibido nem alterado.');
+  }
+  if (/\bpsql\b/.test(text) && /\b(drop\s+(table|database|schema)|truncate|delete\s+from)\b/i.test(text)) {
+    block('apagar dados, tabela, schema ou banco.');
+  }
+
+  for (const segment of text.split(/&&|\|\||[;|\n]/).map((part) => part.trim())) {
+    // Supabase, Sanity and Vercel are linked to production: the user runs these.
+    if (/^(?:\S+=\S*\s+)*(?:npx\s+(?:-\S+\s+)*)?supabase\b.*\b(db\s+(push|reset)|migration\s+(up|repair|down)|link|config\s+push)\b/.test(segment)) {
+      block('o comando altera o Supabase de produção.');
+    }
+    if (/\bnpm\s+run\s+db:push\b/.test(segment)) block('npm run db:push altera o Supabase de produção.');
+    if (/^(?:\S+=\S*\s+)*(?:npx\s+(?:-\S+\s+)*|npm\s+run\s+)?sanity\s.*\b(deploy|undeploy|delete|import|create|migration\s+run)\b/.test(segment)) {
+      block('o comando altera o Sanity de produção.');
+    }
+    if (/^(?:\S+=\S*\s+)*(?:npx\s+(?:-\S+\s+)*)?vercel\b(?!\s+(ls|list|inspect|logs|whoami|--version)\b)/.test(segment)) {
+      block('deploy e configuração da Vercel são feitos pelo usuário.');
+    }
+    if (/^(printenv\b|env$)/.test(segment)) {
+      block('o comando exibe variáveis de ambiente.');
+    }
+    if (/\bgh\s+pr\s+merge\b/.test(segment)) block('merge de PR.');
+
+    checkRemove(segment);
+    checkGit(segment);
+
+    if (IS_LOOP) {
+      if (/\bsudo\b/.test(segment)) block('sudo não é permitido no loop.');
+      if (/\bgh\s+pr\s+create\b/.test(segment)) block('no loop, o PR é aberto pelo Torvik.');
+      if (/(>|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bchmod\b).*(\.claude\/|\.harness\/|\.ralph\/|CLAUDE\.md|AGENTS\.md)/.test(segment)) {
+        block('no loop, o harness não pode ser alterado.');
+      }
+      checkInstall(segment);
+      checkUninstall(segment);
+    }
+  }
+}
+
+try {
+  const { tool_name: toolName, tool_input: input = {} } = JSON.parse(readFileSync(0, 'utf8'));
+  if (toolName === 'Bash') checkCommand(input.command ?? '');
+  else checkFile(toolName, input.file_path ?? input.notebook_path ?? input.path);
+} catch (error) {
+  // Fail closed: a broken check must not let the call through.
+  block(`falha ao analisar a chamada (${error.message}).`);
+}
