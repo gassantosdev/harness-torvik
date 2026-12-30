@@ -142,6 +142,15 @@ Decidido em 30/12/2026, na etapa 2.
 - **Agente que sobrou** de um loop morto à força é encerrado antes da retomada.
 - **Antes do `setup`:** o código volta primeiro. Uma migration já aplicada no banco local precisa estar no projeto (caso do `sindico-ia`).
 
+## D15. O painel lê o banco
+
+Decidido em 30/12/2026, na etapa 2.
+
+- A lista mostra o roadmap inteiro, também o que foi entregue em execuções anteriores. Antes, saía da lista.
+- O percentual conta só tarefa de fase aprovada. A que o agente deu como pronta aparece ao lado, como "a confirmar".
+- Tempo e custo de cada funcionalidade somam todas as execuções.
+- A ação do momento ainda vem dos arquivos do `.ralph/`: a conversa do agente não entra no banco (D13).
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -151,5 +160,5 @@ Decidido em 30/12/2026, na etapa 2.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D14, configuração e tabelas.
-Etapa 1 do [plano](plano-v1.md) concluída. Próxima: etapa 2.
+Aprovado: decisões D1 a D15, configuração e tabelas.
+Etapa 1 do [plano](plano-v1.md) concluída. Etapa 2 também. Próxima: etapa 3.

@@ -1,9 +1,10 @@
 // Starts, pauses and stops executions in the background.
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { isRoadmap } from './document.mjs';
 import { claimRun, endRun, findRun, setProcess } from './runs.mjs';
 
 export { findRun as findExecution, listRunning } from './runs.mjs';
@@ -12,11 +13,6 @@ export const PAUSE_FILE = '.ralph/pause';
 const CORE = import.meta.dirname;
 const STOP_LIMIT_MS = 30_000;
 const POLL_MS = 200;
-
-export const isRoadmap = (file) =>
-  existsSync(file) &&
-  statSync(file).isFile() &&
-  /^## Funcionalidades/m.test(readFileSync(file, 'utf8'));
 
 /** In its own session: closing the terminal does not reach it. */
 function spawnDetached(root, document, { openPr, env }) {

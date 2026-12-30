@@ -27,10 +27,11 @@
 #   RALPH_OPEN_PR=1     same as --pr
 #   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
 #   RALPH_RESTART=1     starts the unfinished phase over instead of resuming it
-#   RALPH_IN_ROADMAP, RALPH_BUDGET_ID, RALPH_ROADMAP_STATE are set by roadmap.mjs
+#   RALPH_IN_ROADMAP, RALPH_BUDGET_ID are set by roadmap.mjs
 #
-# State for the panel (watch.mjs) goes to .ralph/: one folder per
-# run with events.jsonl and the session streams, and costs.tsv for every run.
+# The state goes to the database, which the panel reads. In .ralph/ there is one
+# folder per run, with events.jsonl and the session streams, and costs.tsv, which
+# keeps the limit of RALPH_MAX_COST working even without the database.
 set -uo pipefail
 
 SELF=$(realpath "${BASH_SOURCE[0]}")
@@ -39,7 +40,8 @@ HARNESS=$(dirname "$(dirname "$SELF")")
 
 AGENT_CMD=${RALPH_AGENT_CMD:-claude}
 FEEDBACK_LINES=80
-WATCH=$HARNESS/core/watch.mjs
+COSTS_TOOL=$HARNESS/core/costs.mjs
+DOCUMENT_TOOL=$HARNESS/core/document.mjs
 ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
 HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
@@ -109,7 +111,7 @@ finish_run() {
   save_history end "${DOC:-}" "$1" "$2"
   [[ -n ${RUN_DIR:-} ]] || return 0
   event end --arg status "$1" --arg message "$2" '{status: $status, message: $message}'
-  node "$WATCH" --costs --run "$RUN_DIR"
+  node "$COSTS_TOOL" "$DOC"
 }
 
 feature_name() {
@@ -620,7 +622,7 @@ record_delivery() {
   for p in "${PHASES[@]}"; do
     if [[ $p == "$phase" ]] || phase_done "$p"; then done=$((done + 1)); fi
   done
-  ((done < ${#PHASES[@]})) || cost=$(node "$WATCH" --costs --run "$RUN_DIR")
+  ((done < ${#PHASES[@]})) || cost=$(node "$COSTS_TOOL" "$DOC")
   node "$ROADMAP_TOOL" record --doc "$DOC" --roadmap "$ROADMAP" --phase "$phase" \
     --done "$done" --total "${#PHASES[@]}" --branch "$branch" \
     --report "$RUN_DIR/fase-$phase-relatorio.md" ${cost:+--cost "$cost"} ||
@@ -923,21 +925,10 @@ open_pull_request() {
 
 # --- main -----------------------------------------------------------------------
 
-# Phases and their tasks (table rows "| 1.1 ... |"), for the panel.
-phases_json() {
-  local n title tasks
-  for n in "${PHASES[@]}"; do
-    title=$(grep -m1 -E "^## Fase $n([^0-9]|$)" "$(doc_file)" | sed -E "s/^## Fase $n[: ]*//")
-    tasks=$(phase_section "$n" |
-      sed -nE 's/^\| *([0-9]+\.[0-9]+) +([^|]*[^| ]) *\|.*/\1\t\2/p' |
-      jq -Rn '[inputs | split("\t") | {id: .[0], title: .[1]}]')
-    jq -cn --argjson n "$n" --arg title "$title" --argjson tasks "$tasks" '{n: $n, title: $title, tasks: $tasks}'
-  done | jq -s .
-}
-
 printf '%s\n' "$RUN_DIR" >.ralph/current
-event run --arg doc "$DOC" --arg roadmap "${RALPH_ROADMAP_STATE:-}" --argjson max "$MAX_ATTEMPTS" \
-  --argjson phases "$(phases_json)" '{doc: $doc, roadmapState: $roadmap, maxAttempts: $max, phases: $phases}'
+phases=$(node "$DOCUMENT_TOOL" "$(doc_file)") || die "não consegui ler as fases do documento."
+event run --arg doc "$DOC" --argjson max "$MAX_ATTEMPTS" --argjson phases "$phases" \
+  '{doc: $doc, maxAttempts: $max, phases: $phases}'
 
 LAST_CHECKS_DONE=0
 for n in "${PHASES[@]}"; do

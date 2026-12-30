@@ -5,8 +5,10 @@ import path from 'node:path';
 
 import { loadConfig } from './config.mjs';
 import { database, transaction } from './database.mjs';
+import { lastActivity } from './progress.mjs';
 
-const RUN_COLUMNS = `SELECT runs.id, runs.pid, runs.pid_start, runs.document, runs.started_at, runs.ended_at, projects.root
+const RUN_COLUMNS = `SELECT runs.id, runs.pid, runs.pid_start, runs.document, runs.started_at, runs.ended_at,
+    runs.status, runs.message, runs.max_attempts, runs.project_id, projects.root
   FROM runs JOIN projects ON projects.id = runs.project_id`;
 
 /** When the process started, or null if it ended. */
@@ -32,7 +34,12 @@ const describe = (row) => ({
   root: row.root,
   pid: row.pid,
   document: row.document,
-  startedAt: Math.floor(row.started_at / 1000),
+  projectId: row.project_id,
+  startedAtMs: row.started_at,
+  endedAt: row.ended_at,
+  status: row.status,
+  message: row.message,
+  maxAttempts: row.max_attempts,
   isRunning: row.ended_at === null && row.pid_start !== null && startOf(row.pid) === row.pid_start,
 });
 
@@ -50,8 +57,7 @@ export const listRunning = () =>
     .filter(({ isRunning, root }) => isRunning && existsSync(root));
 
 /** Closes what was open: after the end of a run nothing is still running. */
-export function closeAttempts(db, runId, message) {
-  const now = Date.now();
+export function closeAttempts(db, runId, message, now = Date.now()) {
   db.prepare(
     `UPDATE steps SET status = 'stopped', ended_at = ?
      WHERE status = 'running' AND attempt_id IN (SELECT id FROM attempts WHERE run_id = ?)`,
@@ -65,8 +71,8 @@ export function closeAttempts(db, runId, message) {
   ).run(message, now, runId);
 }
 
-function close(db, runId, status, message) {
-  closeAttempts(db, runId, message);
+function close(db, runId, status, message, now = Date.now()) {
+  closeAttempts(db, runId, message, now);
   db.prepare(
     `UPDATE features SET status = 'failed'
      WHERE status = 'running' AND project_id = (SELECT project_id FROM runs WHERE id = ?)`,
@@ -74,7 +80,7 @@ function close(db, runId, status, message) {
   db.prepare('UPDATE runs SET status = ?, message = ?, ended_at = ? WHERE id = ? AND ended_at IS NULL').run(
     status,
     message,
-    Date.now(),
+    now,
     runId,
   );
 }
@@ -114,7 +120,8 @@ export function claimRun(root, document, pid) {
       .map(describe);
     if (open.some(({ isRunning }) => isRunning))
       throw new Error('Já há uma execução neste projeto. Use `vik watch` para ver ou `vik stop` para parar.');
-    for (const { id } of open) close(db, id, 'interrupted', 'A execução foi interrompida.');
+    // Not now: it may have died days ago.
+    for (const { id } of open) close(db, id, 'interrupted', 'A execução foi interrompida.', lastActivity(db, id));
 
     saveProject(db, projectId, root);
     const { lastInsertRowid } = db

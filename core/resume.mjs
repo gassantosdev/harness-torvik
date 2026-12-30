@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 import { CONFIG_FILE, loadConfig } from './config.mjs';
 import { database, transaction } from './database.mjs';
-import { projectOf, slugOf } from './history.mjs';
+import { slugOf } from './document.mjs';
+import { projectOf } from './history.mjs';
 import { changedFiles, clean, currentTree, git, isDirty, parentOf, restoreWork, saveWork, treeOf, tryGit } from './workpoint.mjs';
 
 const DIRTY = 'há mudanças não commitadas. Commite, guarde ou descarte antes.';

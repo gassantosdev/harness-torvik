@@ -14,6 +14,7 @@ import {
   startExecution,
   waitForEnd,
 } from './execution.mjs';
+import { summaryOf } from './progress.mjs';
 
 const CORE = import.meta.dirname;
 const HARNESS = path.resolve(CORE, '..');
@@ -80,18 +81,6 @@ function run(args) {
     openPr: args.includes('--pr'),
     env: args.includes('--restart') ? { RALPH_RESTART: '1' } : {},
   });
-}
-
-function summaryOf({ root, startedAt }) {
-  const result = spawnSync(process.execPath, [path.join(CORE, 'watch.mjs'), '--summary'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  try {
-    return JSON.parse(result.stdout);
-  } catch {
-    return { feature: '-', phase: '-', status: `desde ${new Date(startedAt * 1000).toLocaleTimeString('pt-BR')}`, percent: '-' };
-  }
 }
 
 const shorten = (folder) =>

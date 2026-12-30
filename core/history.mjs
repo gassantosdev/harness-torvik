@@ -7,15 +7,14 @@
 //   history.mjs fingerprint                     changes if the history changes
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { database, transaction } from './database.mjs';
+import { slugOf } from './document.mjs';
 import { failedCommands, reviewReasons } from './reasons.mjs';
 import { claimRun, closeAttempts, endRun } from './runs.mjs';
 
 const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
-export const slugOf = (doc) => path.basename(doc, '.md').replace(/^fases-/, '');
 
 export function projectOf(db, runId) {
   const run = db.prepare('SELECT project_id FROM runs WHERE id = ?').get(runId);
@@ -26,18 +25,24 @@ export function projectOf(db, runId) {
 const setFeature = (db, projectId, doc, status) =>
   db.prepare('UPDATE features SET status = ? WHERE project_id = ? AND doc = ?').run(status, projectId, doc);
 
-/** The features of a roadmap: [{ doc, name, position, deps, status }]. */
-export function savePlan(runId, features) {
+const setMaxAttempts = (db, runId, maxAttempts) =>
+  db.prepare('UPDATE runs SET max_attempts = ? WHERE id = ?').run(maxAttempts, runId);
+
+/** The features of a roadmap: [{ doc, name, position, deps, status, phases }]. */
+export function savePlan(runId, features, maxAttempts) {
   const db = database();
   transaction(db, () => {
     const projectId = projectOf(db, runId);
+    setMaxAttempts(db, runId, maxAttempts);
+    // A feature taken out of the roadmap keeps its history, without a place in it.
+    db.prepare('UPDATE features SET position = NULL WHERE project_id = ?').run(projectId);
     const save = db.prepare(
       `INSERT INTO features (project_id, doc, name, position, depends_on, status) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (project_id, doc) DO UPDATE SET name = excluded.name, position = excluded.position,
-         depends_on = excluded.depends_on, status = excluded.status`,
+         depends_on = excluded.depends_on, status = excluded.status RETURNING id`,
     );
-    for (const { doc, name, position, deps, status } of features)
-      save.run(projectId, doc, name, position, JSON.stringify(deps), status);
+    for (const { doc, name, position, deps, status, phases } of features)
+      savePhases(db, save.get(projectId, doc, name, position, JSON.stringify(deps), status).id, phases);
   });
 }
 
@@ -46,7 +51,7 @@ export function saveFeatureStatus(runId, doc, status) {
   transaction(db, () => setFeature(db, projectOf(db, runId), doc, status));
 }
 
-function saveTasks(db, phaseId, tasks) {
+function saveTasks(db, phaseId, tasks, isDone) {
   const save = db.prepare(
     `INSERT INTO tasks (phase_id, code, title) VALUES (?, ?, ?)
      ON CONFLICT (phase_id, code) DO UPDATE SET title = excluded.title`,
@@ -56,25 +61,33 @@ function saveTasks(db, phaseId, tasks) {
     phaseId,
     JSON.stringify(tasks.map(({ id }) => id)),
   );
+  // Git decides: a task of a phase that is no longer committed is not done.
+  db.prepare(isDone ? `UPDATE tasks SET status = 'done' WHERE phase_id = ?` : `UPDATE tasks SET status = 'pending' WHERE phase_id = ? AND status = 'done'`).run(phaseId);
 }
 
-/** The document as it is now. A phase taken out of it keeps its attempts. */
-function saveDocument({ db, projectId, doc }, { phases }) {
+function saveDocument({ db, runId, projectId, doc }, { phases, maxAttempts }) {
+  setMaxAttempts(db, runId, maxAttempts);
   const { id: featureId } = db
     .prepare(
       `INSERT INTO features (project_id, doc, name, status) VALUES (?, ?, ?, 'running')
        ON CONFLICT (project_id, doc) DO UPDATE SET status = 'running' RETURNING id`,
     )
     .get(projectId, doc, slugOf(doc));
+  savePhases(db, featureId, phases);
+}
+
+/** The document as it is now. A phase taken out of it keeps its attempts. */
+function savePhases(db, featureId, phases) {
   db.prepare(`UPDATE phases SET status = 'removed' WHERE feature_id = ? AND number NOT IN (SELECT value FROM json_each(?))`).run(
     featureId,
     JSON.stringify(phases.map(({ n }) => n)),
   );
   const save = db.prepare(
-    `INSERT INTO phases (feature_id, number, title) VALUES (?, ?, ?)
-     ON CONFLICT (feature_id, number) DO UPDATE SET title = excluded.title, status = 'pending' RETURNING id`,
+    `INSERT INTO phases (feature_id, number, title, status) VALUES (?, ?, ?, ?)
+     ON CONFLICT (feature_id, number) DO UPDATE SET title = excluded.title, status = excluded.status RETURNING id`,
   );
-  for (const { n, title, tasks } of phases) saveTasks(db, save.get(featureId, n, title).id, tasks);
+  for (const { n, title, tasks, isDone = false } of phases)
+    saveTasks(db, save.get(featureId, n, title, isDone ? 'done' : 'pending').id, tasks, isDone);
 }
 
 function phaseIdOf({ db, projectId, doc }, number) {

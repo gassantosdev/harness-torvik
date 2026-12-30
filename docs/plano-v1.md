@@ -7,7 +7,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
 | 1 | Núcleo fora do projeto | — | concluída em 30/12 |
-| 2 | Banco e retomada por etapa | 1 | em andamento (2.1 a 2.8 concluídas em 30/12) |
+| 2 | Banco e retomada por etapa | 1 | concluída em 30/12 |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
 | 5 | Init, config e doctor | 1, 2 | pendente |
