@@ -8,6 +8,7 @@ Harness para o Claude Code: executa um roadmap fase por fase, confere cada entre
 |---|---|
 | `core/` | Configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
 | `claude/` | Hooks, permissões, agentes e instruções, carregados de fora do projeto |
+| `presets/` | Regras de cada tipo de projeto, NestJS e Next.js, para o agente e o revisor |
 | `notify/` | Envio do evento |
 | `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
 

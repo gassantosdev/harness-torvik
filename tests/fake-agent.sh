@@ -2,11 +2,13 @@
 # Stands in for `claude` in the harness tests, so they spend no quota.
 # FAKE_MODE picks the behaviour; each implementation run is counted in FAKE_RUNS.
 if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
+  printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.review-checks"
   echo '{"type":"result","is_error":false,"result":"APROVADO","total_cost_usd":0.25}'
   exit 0
 fi
 echo run >>"$FAKE_RUNS"
 printf '%s\0' "$@" >"$FAKE_RUNS.args"
+printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.checks"
 # A roadmap case can make one feature fail: FAKE_FAIL names its document.
 if [[ -n ${FAKE_FAIL:-} && "$*" == *"Documento de fases: $FAKE_FAIL"* ]]; then
   FAKE_MODE=broken
@@ -31,6 +33,7 @@ case $FAKE_MODE in
   design) echo x >>.harness/design/README.md ;;
   migration) echo x >>supabase/migrations/1_init.sql ;;
   next-dev) echo x >>AGENTS.md ;;
+  add-unused) set_deps '.dependencies.lodash = "^4.0.0"' ;;
   unused) sed -i d app.ts ;;
   production-env)
     if [[ -n $SUPABASE_URL$SUPABASE_SERVICE_ROLE_KEY$RESEND_API_KEY$NEXT_PUBLIC_POSTHOG_KEY || -z ${SUPABASE_URL+set} ]]; then

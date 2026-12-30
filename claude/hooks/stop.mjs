@@ -1,51 +1,35 @@
-// Stop: runs the unit tests when code changed. Holds the agent only once;
-// if the tests still fail, it lets it stop and the loop rejects the phase.
+// Stop: runs the checks of every phase when something changed. Holds the agent
+// only once: after that the loop runs them again and rejects the phase.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 
 const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
-const CODE_PATHS = [
-  'app',
-  'components',
-  'lib',
-  'sanity',
-  'supabase',
-  'tests',
-  'types',
-  '*.ts',
-  'package.json',
-];
 const MAX_OUTPUT_LINES = 60;
 
 const { stop_hook_active: alreadyHeld } = JSON.parse(readFileSync(0, 'utf8'));
+// The loop only sends the checks to the session that implements.
+const checks = JSON.parse(process.env.RALPH_CHECKS || '[]');
+if (alreadyHeld || checks.length === 0) process.exit(0);
 
-function run(command, args) {
-  return spawnSync(command, args, {
+const run = (command, args) =>
+  spawnSync(command, args, {
     cwd: PROJECT_DIR,
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 20 * 1024 * 1024,
   });
-}
 
-const status = run('git', ['status', '--porcelain', '--', ...CODE_PATHS]);
+const status = run('git', ['status', '--porcelain']);
 if (status.status === 0 && status.stdout.trim() === '') process.exit(0);
 
-// Until the first phase of the roadmap creates it, there is no test script.
-const manifest = JSON.parse(readFileSync(path.join(PROJECT_DIR, 'package.json'), 'utf8'));
-if (!manifest.scripts?.test) process.exit(0);
+const failures = checks.flatMap((command) => {
+  const result = run('bash', ['-o', 'pipefail', '-c', command]);
+  if (result.status === 0) return [];
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trimEnd().split('\n');
+  return [`${command} falhou:\n${output.slice(-MAX_OUTPUT_LINES).join('\n')}`];
+});
+if (failures.length === 0) process.exit(0);
 
-const tests = run('npm', ['test']);
-if (tests.status === 0) process.exit(0);
-
-if (alreadyHeld) {
-  process.stdout.write(JSON.stringify({ systemMessage: 'Os testes unitários continuam falhando.' }));
-  process.exit(0);
-}
-
-const output = `${tests.stdout ?? ''}${tests.stderr ?? ''}`.trimEnd().split('\n');
-process.stderr.write(
-  `Os testes unitários falharam. Corrija o código, sem enfraquecer os testes.\n${output.slice(-MAX_OUTPUT_LINES).join('\n')}\n`,
-);
+process.stderr.write(`Corrija o código, sem enfraquecer os testes.\n\n${failures.join('\n\n')}\n`);
 process.exit(2);

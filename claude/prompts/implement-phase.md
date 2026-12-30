@@ -3,7 +3,7 @@ Você implementa **uma fase** de um documento de fases, sem ninguém acompanhand
 ## Passos
 
 1. Leia o documento de fases inteiro e foque na fase informada no fim. As fases anteriores já estão commitadas.
-2. Leia o código citado na referência antes de escrever. Se a fase tem tela, leia `.harness/design/README.md` e a página citada.
+2. Leia o código citado na referência antes de escrever.
 3. Para cada tarefa, escreva o teste, veja-o falhar e só então implemente. Em atualização de versão, o teste de comportamento passa antes e continua passando depois.
 4. Rode as checagens da fase, cada comando sozinho. Chame o sub-agente `torvik-test-runner` para as checagens do projeto.
 
@@ -15,7 +15,11 @@ Você implementa **uma fase** de um documento de fases, sem ninguém acompanhand
 
 ## Banco
 
-Mudança de banco é um arquivo novo em `supabase/migrations/`. Só escreva o SQL: quem aplica é o usuário.
+Mudança de banco é uma migration nova, na pasta que o projeto já usa (`prisma/migrations/` ou `supabase/migrations/`). Com Prisma, altere também o `schema.prisma`. Só escreva o SQL: quem aplica é o usuário.
+
+## Regras do projeto
+
+__PRESET__
 
 ## Limites
 

@@ -103,6 +103,8 @@ export function createRepository(files) {
       existsSync(runs) ? readFileSync(runs, 'utf8').trim().split('\n').length : 0,
     /** Arguments of the last implementation run. */
     agentArgs: () => readFileSync(`${runs}.args`, 'utf8').split('\0'),
+    /** Checks sent to the Stop hook: `checks` or `review-checks`. */
+    hookChecks: (session) => readFileSync(`${runs}.${session}`, 'utf8'),
     loop: (env = {}, doc = '.harness/phases.md') =>
       execute('bash', [path.join(ROOT, 'core/loop.sh'), doc], env),
     roadmap: (env = {}) =>

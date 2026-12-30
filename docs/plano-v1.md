@@ -6,7 +6,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
-| 1 | Núcleo fora do projeto | — | em andamento (1.1 a 1.3 concluídas em 30/12) |
+| 1 | Núcleo fora do projeto | — | em andamento (1.1 a 1.4 concluídas em 30/12) |
 | 2 | Banco e retomada por etapa | 1 | pendente |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
@@ -100,7 +100,7 @@ A forma de marcar a aprovação no arquivo (4.9) será definida no início desta
 | 5.1 Detectar gerenciador, scripts, branch base, framework e skills | Repositórios de exemplo NestJS, Next.js e sem testes dão o resultado esperado |
 | 5.2 `torvik init` rápido e completo | As respostas geram uma configuração válida; cancelar não grava nada |
 | 5.3 Pasta vazia: perguntar e criar a base na primeira funcionalidade | Ao fim dela, os comandos são detectados e gravados |
-| 5.4 Presets `nestjs` e `nextjs` | Cada um gera checagens e permissões próprias |
+| 5.4 Presets `nestjs` e `nextjs`: as instruções vieram na 1.4 | Cada um gera checagens e permissões próprias |
 | 5.5 Arquitetura válida para o agente e o revisor | As regras escolhidas aparecem nos dois pedidos |
 | 5.6 `torvik config` | Altera uma resposta sem mexer nas outras |
 | 5.7 `torvik doctor` | Acusa comando negado, ferramenta ausente, variável de produção e pasta não confiável, sem chamar o Claude |

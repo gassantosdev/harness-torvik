@@ -68,7 +68,7 @@
           {
             "type": "command",
             "command": "node \"__TORVIK__/claude/hooks/stop.mjs\"",
-            "timeout": 180
+            "timeout": 600
           }
         ]
       }

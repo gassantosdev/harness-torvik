@@ -16,22 +16,24 @@ O pedido informa o documento de fases e o número da fase. Se faltar um dos dois
 1. Leia a fase, os critérios, os casos de recusa, as dependências aprovadas e o pedido original que o documento indica.
 2. Veja as mudanças: `git status --porcelain`, `git diff HEAD` e o conteúdo dos arquivos novos. Rode cada comando sozinho; ignore o conteúdo do `package-lock.json`.
 3. Para cada critério, ache o código que o atende e o teste que o prova.
-4. Se a fase cita uma página do design, compare com `.harness/design/README.md` e o arquivo da página: textos, ordem das seções, medidas, tokens dos dois temas e comportamento.
 
 ## Reprove quando
 
 - um critério ou caso de recusa não foi atendido ou não tem teste (salvo exceção aprovada no documento de fases);
 - o teste passaria mesmo sem a funcionalidade. Numa atualização de versão, o teste de comportamento já passa antes: reprove só se ele não exercitar o que a lib sustenta;
 - o pedido original pede algo que os critérios da fase deveriam cobrir e o código não faz;
-- a tela não é mobile first, ou rola para o lado no celular;
-- o resultado diverge do design sem que o documento de fases autorize;
-- um texto entre colchetes do design foi publicado, ou um dado de projeto, cliente ou resultado foi inventado;
-- a mudança quebra algo de "O que não pode quebrar", uma regra de segurança ou uma proibição de `.claude/guideline.md`;
+- a mudança quebra algo de "O que não pode quebrar", uma regra de segurança ou uma proibição de `.claude/guideline.md`, se existir;
 - há lib ou versão fora da lista aprovada, ou conflito escondido com `overrides`;
-- sobrou lib sem uso, ou entrou lib para algo que o Next, o React, o CSS ou o navegador já fazem;
+- a fase deixou uma lib sem uso;
 - código, comentário ou texto versionado cita o harness, as fases ou `.harness/`;
 - há código além do que a fase pede, ou o código substituído continua no projeto;
 - um teste ou regra de lint foi enfraquecido.
+
+## Regras do projeto
+
+__PRESET__
+
+## Limite
 
 Sugestão de estilo ou melhoria opcional **não reprova**. Não a inclua.
 
