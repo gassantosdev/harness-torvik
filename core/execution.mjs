@@ -101,6 +101,7 @@ export function startExecution(root, document, { openPr = false, env = {} } = {}
     if (findExecution(root)?.isRunning)
       throw new Error('Já há uma execução neste projeto. Use `vik watch` para ver ou `vik stop` para parar.');
 
+    const file = recordFile(root);
     mkdirSync(path.join(root, '.ralph'), { recursive: true });
     rmSync(path.join(root, PAUSE_FILE), { force: true });
     const [command, ...args] = isRoadmap(path.join(root, document))
@@ -113,14 +114,13 @@ export function startExecution(root, document, { openPr = false, env = {} } = {}
       detached: true,
       stdio: ['ignore', output, output],
       // Nobody is there to type a password.
-      env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0' },
+      env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0', TORVIK_RECORD: file },
     });
     closeSync(output);
     if (!child.pid) throw new Error(`Não consegui iniciar: ${command}.`);
     child.unref();
 
     const record = { root, pid: child.pid, start: startOf(child.pid), startedAt, document };
-    const file = recordFile(root);
     writeFileSync(`${file}.tmp`, JSON.stringify(record), { mode: 0o600 });
     renameSync(`${file}.tmp`, file);
     return record;

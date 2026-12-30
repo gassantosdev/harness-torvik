@@ -152,6 +152,8 @@ const HANDLERS = {
 };
 
 export function main([command, ...args]) {
+  // Also reached by a script of the project, which the hook does not see.
+  if (process.env.RALPH_LOOP === '1') throw new Error('O vik não pode ser usado de dentro de uma execução.');
   if (command === undefined) return runScript('menu.mjs', [], requireRoot());
   if (['-h', '--help'].includes(command)) return HANDLERS.help();
   if (Object.hasOwn(HANDLERS, command)) return HANDLERS[command](args);

@@ -2,7 +2,7 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em desenvolvimento, na etapa 1 do [plano](docs/plano-v1.md).
+**Situação:** em desenvolvimento. A etapa 1 do [plano](docs/plano-v1.md) está concluída, e a próxima é a 2.
 
 ## Instalação
 

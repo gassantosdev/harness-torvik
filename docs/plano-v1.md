@@ -6,7 +6,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
-| 1 | Núcleo fora do projeto | — | em andamento (1.1 a 1.6 concluídas em 30/12) |
+| 1 | Núcleo fora do projeto | — | concluída em 30/12 |
 | 2 | Banco e retomada por etapa | 1 | pendente |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
@@ -42,7 +42,7 @@ O `torvik` roda um documento de fases num projeto que só tem o `torvik.config.j
 | 1.4 Trocar por configuração o que é fixo: checagens, pastas de código, `setup`, `blankEnv`, caminhos e comandos, `git.branch` e `git.visible` | O mesmo loop passa com uma configuração `nestjs` e outra `nextjs` |
 | 1.5 Trazer do `sindico-ia` a subida do banco local, a checagem do `web/` e os evals aprovados | Cada opção roda quando configurada e não roda quando ausente |
 | 1.6 Comando `vik` (ou `torvik`), instalado na máquina, com execução em segundo plano, uma por projeto (D12) | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git. Fechar o painel não para a execução |
-| 1.7 Proteger a configuração, a pasta do harness e o banco contra o agente | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |
+| 1.7 Proteger a configuração, a pasta do harness, o banco e o registro das execuções contra o agente, e impedir que ele use o `vik` | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |
 
 **Se a 1.1 falhar, o desenho é revisto antes da 1.2.**
 

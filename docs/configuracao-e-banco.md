@@ -41,6 +41,8 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
 
+O agente também não usa o comando `vik` nem acessa a pasta de instalação, o banco e o registro das execuções. Isso não se configura.
+
 O `protect` só acrescenta: os bloqueios do harness valem mesmo com ele vazio.
 
 - `paths`: pasta ou arquivo, sem `*`. O agente pode ler, mas não alterar, criar nem apagar. O loop confere depois de cada sessão e para se algo mudou.
