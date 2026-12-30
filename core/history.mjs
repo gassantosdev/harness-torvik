@@ -15,9 +15,9 @@ import { failedCommands, reviewReasons } from './reasons.mjs';
 import { claimRun, closeAttempts, endRun } from './runs.mjs';
 
 const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
-const slugOf = (doc) => path.basename(doc, '.md').replace(/^fases-/, '');
+export const slugOf = (doc) => path.basename(doc, '.md').replace(/^fases-/, '');
 
-function projectOf(db, runId) {
+export function projectOf(db, runId) {
   const run = db.prepare('SELECT project_id FROM runs WHERE id = ?').get(runId);
   if (!run) throw new Error(`a execução ${runId} não está no banco`);
   return run.project_id;
@@ -96,18 +96,19 @@ function attemptIdOf(context, number) {
   return attempt.id;
 }
 
-function savePhase(context, { n, status, attempt }) {
+function savePhase(context, { n, status, attempt, spec = null }) {
   const { db, runId } = context;
   const phaseId = phaseIdOf(context, n);
   const isDone = status === 'done' || status === 'skipped';
   db.prepare('UPDATE phases SET status = ? WHERE id = ?').run(isDone ? 'done' : status, phaseId);
   if (isDone) db.prepare(`UPDATE tasks SET status = 'done' WHERE phase_id = ?`).run(phaseId);
   if (status === 'running')
-    db.prepare(`INSERT INTO attempts (run_id, phase_id, number, status, started_at) VALUES (?, ?, ?, 'running', ?)`).run(
+    db.prepare(`INSERT INTO attempts (run_id, phase_id, number, status, started_at, spec_hash) VALUES (?, ?, ?, 'running', ?, ?)`).run(
       runId,
       phaseId,
       attempt,
       Date.now(),
+      spec,
     );
   if (status === 'done')
     db.prepare(`UPDATE attempts SET status = 'approved', ended_at = ? WHERE id = ?`).run(Date.now(), attemptIdOf(context, n));
@@ -186,6 +187,11 @@ const saveRejection = (context, event) =>
     .prepare(`UPDATE attempts SET status = 'rejected', reason = ?, report = ?, ended_at = ? WHERE id = ?`)
     .run(reasonOf(event), event.file || null, Date.now(), attemptIdOf(context, event.n));
 
+const saveWorkRef = (context, { n, ref, step }) =>
+  context.db
+    .prepare('UPDATE attempts SET work_ref = ?, resume_step = ? WHERE id = ?')
+    .run(ref, step || null, attemptIdOf(context, n));
+
 const HANDLERS = {
   run: saveDocument,
   phase: savePhase,
@@ -193,6 +199,7 @@ const HANDLERS = {
   session: saveSession,
   check: saveCheck,
   rejected: saveRejection,
+  saved: saveWorkRef,
 };
 
 function saveEvent(runId, doc, event) {

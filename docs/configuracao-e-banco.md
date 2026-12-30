@@ -99,7 +99,7 @@ Modo rápido: tipo do projeto, arquitetura, checagens, tarefas e notificação. 
 
 ## Banco
 
-`~/.local/share/torvik/torvik.db`, com acesso só do usuário. As tabelas `recipients` e `events`, a especificação congelada, o ID externo, a orientação e a referência do código incompleto entram nas etapas que os usam (D13).
+`~/.local/share/torvik/torvik.db`, com acesso só do usuário. As tabelas `recipients` e `events`, a especificação congelada, o ID externo e a orientação entram nas etapas que os usam (D13).
 
 | Tabela | Guarda |
 |---|---|
@@ -109,7 +109,7 @@ Modo rápido: tipo do projeto, arquitetura, checagens, tarefas e notificação. 
 | `phases` | Fases de cada funcionalidade e a situação de cada uma |
 | `tasks` | Tarefas de cada fase: pendente, a confirmar ou pronta |
 | `runs` | Cada execução: início, fim e resultado |
-| `attempts` | Número, motivo da reprovação, orientação do usuário e referência do código incompleto |
+| `attempts` | Número, motivo da reprovação, orientação do usuário, referência do código incompleto e etapa em que continua |
 | `steps` | Implementação, checagens e revisão: resultado, custo, duração e sessão |
 | `events` | Avisos enviados e pendentes |
 

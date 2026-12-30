@@ -27,6 +27,7 @@ Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torv
 |---|---|
 | `vik` | Abre o menu: escolhe o que rodar e confere a configuração |
 | `vik run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
+| `vik run --restart` | Igual, mas recomeça a fase interrompida em vez de continuar dela |
 | `vik watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
 | `vik ps` | Lista o que está rodando em todos os projetos |
 | `vik pause` | Pausa antes da próxima etapa |
@@ -37,6 +38,10 @@ Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torv
 | `vik help` | Mostra esta lista |
 
 Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma por projeto: fechar o painel ou o terminal não a interrompe, mas desligar o computador ou encerrar o WSL, sim. No painel, `[p]` pausa ou continua, `[s]` para a execução e `[q]` fecha só o painel.
+
+### Retomada
+
+Se a execução parar por falha, cota, `vik stop` ou computador desligado, rode `vik run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `vik run --restart`.
 
 ## Repositório
 

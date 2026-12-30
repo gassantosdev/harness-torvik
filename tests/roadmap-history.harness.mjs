@@ -34,7 +34,7 @@ describe('roadmap e histórico do Git', () => {
     const features = [['alfa', '—'], ['beta', '—'], ['gama', '—'], ['delta', '2']];
     withRepository(roadmapOf(features), (repository) => {
       repository.roadmap({ FAKE_FAIL: '.harness/specs/fases-beta.md' });
-      const { code, output } = repository.roadmap();
+      const { code, output } = repository.roadmap({ FAKE_MODE: 'fix-build' });
       assert.equal(code, 0, output);
       repository.git('merge-base', '--is-ancestor', 'feat/beta', 'feat/delta');
     });

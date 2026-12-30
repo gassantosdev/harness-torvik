@@ -1,10 +1,11 @@
 // Reads torvik.config.json, in the root of the project.
 //
 // Usage (called by loop.sh only):
-//   node core/config.mjs env      the RALPH_* variables of the run, NAME=value
-//   node core/config.mjs setup    one command per line
-//   node core/config.mjs checks   four lines per check: name, when, paths (JSON) and command
-//   node core/config.mjs protect  the protect group, as JSON in one line
+//   node core/config.mjs all   one JSON object:
+//     env      the RALPH_* variables of the run, NAME=value
+//     setup    the commands
+//     checks   four items per check: name, when, paths (JSON) and command
+//     protect  the protect group
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,7 +100,6 @@ const LISTINGS = {
   env: (config) =>
     Object.entries(toEnvironment(config)).map(([name, value]) => `${name}=${value}`),
   setup: ({ setup }) => setup,
-  protect: ({ protect }) => [JSON.stringify(protect)],
   checks: ({ checks }) =>
     checks.flatMap(({ name, when, paths, run }) => [
       name,
@@ -109,11 +109,16 @@ const LISTINGS = {
     ]),
 };
 
+/** Everything the loop needs, in one read. */
+const listAll = (config) => ({
+  ...Object.fromEntries(Object.entries(LISTINGS).map(([name, list]) => [name, list(config)])),
+  protect: config.protect,
+});
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const list = LISTINGS[process.argv[2]];
-    if (!list) throw new Error('uso: config.mjs <env|setup|checks|protect>');
-    for (const line of list(loadConfig())) console.log(line);
+    if (process.argv[2] !== 'all') throw new Error('uso: config.mjs all');
+    console.log(JSON.stringify(listAll(loadConfig())));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

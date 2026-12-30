@@ -17,6 +17,7 @@ import {
 
 const CORE = import.meta.dirname;
 const HARNESS = path.resolve(CORE, '..');
+const RUN_OPTIONS = ['--pr', '--restart'];
 const LEAVE_HINT = 'Use `vik watch` para acompanhar e `vik stop` para parar.';
 
 function findRoot() {
@@ -68,14 +69,17 @@ const fromRoot = (root, file) => path.relative(root, path.resolve(file));
 
 function run(args) {
   const root = requireRoot();
-  const unknown = args.find((arg) => arg.startsWith('-') && arg !== '--pr');
+  const unknown = args.find((arg) => arg.startsWith('-') && !RUN_OPTIONS.includes(arg));
   if (unknown) throw new Error(`Opção desconhecida: ${unknown}`);
   const file = args.find((arg) => !arg.startsWith('-'));
   // Read here so that an error shows up now, not in the background.
   const { RALPH_ROADMAP } = toEnvironment(loadConfig(root));
   const document = file ? fromRoot(root, file) : RALPH_ROADMAP;
   if (!existsSync(path.join(root, document))) throw new Error(`Arquivo não encontrado: ${document}`);
-  return startAndWatch(root, document, { openPr: args.includes('--pr') });
+  return startAndWatch(root, document, {
+    openPr: args.includes('--pr'),
+    env: args.includes('--restart') ? { RALPH_RESTART: '1' } : {},
+  });
 }
 
 function summaryOf({ root, startedAt }) {
@@ -163,5 +167,5 @@ export function main([command, ...args]) {
 
 /** For the test that keeps the list and the handlers together. */
 export const documentedCommands = () =>
-  COMMANDS.map(([usage]) => usage.split(' ')[1]).filter(Boolean);
+  [...new Set(COMMANDS.map(([usage]) => usage.split(' ')[1]).filter(Boolean))];
 export const handledCommands = () => Object.keys(HANDLERS);

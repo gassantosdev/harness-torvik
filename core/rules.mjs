@@ -3,6 +3,7 @@
 // checks and the preset come from torvik.config.json, in the current directory.
 //
 // Usage (called by loop.sh only):
+//   node core/rules.mjs all        the four below, in one JSON object
 //   node core/rules.mjs settings   JSON for --settings
 //   node core/rules.mjs agents     JSON for --agents
 //   node core/rules.mjs prompt     instructions of the session that implements
@@ -86,10 +87,16 @@ const readers = {
   agents: readAgents,
   prompt: readPrompt,
   checks: readPhaseChecks,
+  all: (config) => ({
+    settings: readSettings(config),
+    agents: readAgents(config),
+    prompt: readPrompt(config),
+    checks: readPhaseChecks(config),
+  }),
 };
 const read = readers[process.argv[2]];
 if (!read) {
-  console.error('Uso: rules.mjs <settings|agents|prompt|checks>');
+  console.error('Uso: rules.mjs <all|settings|agents|prompt|checks>');
   process.exit(1);
 }
 const rules = read(loadConfig());

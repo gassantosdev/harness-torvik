@@ -19,10 +19,13 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { stopOrphanAgent } from './agent-process.mjs';
 import { applyConfig, loadConfig } from './config.mjs';
 import { saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
+import { collect } from './resume.mjs';
 import { claimRun, endRun } from './runs.mjs';
+import { clean, isDirty, saveWork } from './workpoint.mjs';
 
 const LOOP = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -251,6 +254,33 @@ function tryToSave(action) {
   }
 }
 
+/** The unfinished work must not mix with the next feature. The next run resumes it. */
+function putAway(row, runId) {
+  if (!isDirty()) return;
+  const phase = row.phases.find((n) => !committedPhases('HEAD', row.doc)(n));
+  try {
+    collect(runId, originalOf(row.doc), phase);
+    console.log(`[roadmap] ${row.name}: trabalho incompleto guardado. A próxima execução continua dele.`);
+  } catch {
+    // It broke a rule, or the database failed: kept, but not resumed.
+    const ref = `refs/torvik/${row.name}/parado-${Date.now()}`;
+    clean(saveWork(ref));
+    console.log(`[roadmap] ${row.name}: trabalho incompleto guardado em ${ref}, sem retomada automática.`);
+  }
+}
+
+/** A run that was killed, or a document run on its own, leaves its files behind. */
+function collectLeftovers(rows, runId) {
+  stopOrphanAgent();
+  if (!isDirty()) return;
+  const doc = tryGit('config', '--get', `branch.${git('branch', '--show-current').trim()}.ralphDoc`)?.trim();
+  const row = rows.find((item) => originalOf(item.doc) === doc);
+  const phase = row?.phases.find((n) => !committedPhases('HEAD', row.doc)(n));
+  if (!phase || process.env.RALPH_RESTART === '1')
+    throw new Error('há mudanças não commitadas. Commite, guarde ou descarte antes.');
+  collect(runId, doc, phase);
+}
+
 const planOf = (rows) =>
   rows.map(({ doc, name, number, deps, isDelivered }) => ({
     doc: originalOf(doc),
@@ -263,12 +293,8 @@ const planOf = (rows) =>
 function runRoadmap(roadmap, extraArgs, runId) {
   const base = process.env.RALPH_BASE_BRANCH;
   isolate(loadConfig());
-  if (git('status', '--porcelain').trim() !== '') {
-    throw new Error(
-      'há mudanças não commitadas. Commite, guarde ou descarte antes.',
-    );
-  }
   const rows = loadRoadmap(roadmap);
+  collectLeftovers(rows, runId);
   const delivered = new Set();
   const failed = new Set();
   const blocked = new Set();
@@ -357,13 +383,7 @@ function runRoadmap(roadmap, extraArgs, runId) {
       continue;
     }
     failed.add(row.number);
-    // Keeps the unfinished work without mixing it with the next feature.
-    if (git('status', '--porcelain').trim() !== '') {
-      git('stash', 'push', '-u', '-m', `ralph: falha em ${row.name}`);
-      console.log(
-        `[roadmap] ${row.name}: trabalho incompleto guardado em "git stash list".`,
-      );
-    }
+    putAway(row, runId);
     if (result.status === FATAL || result.signal) {
       stopped = true;
       break;

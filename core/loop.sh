@@ -26,6 +26,7 @@
 #   RALPH_ROADMAP       roadmap updated with the status
 #   RALPH_OPEN_PR=1     same as --pr
 #   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
+#   RALPH_RESTART=1     starts the unfinished phase over instead of resuming it
 #   RALPH_IN_ROADMAP, RALPH_BUDGET_ID, RALPH_ROADMAP_STATE are set by roadmap.mjs
 #
 # State for the panel (watch.mjs) goes to .ralph/: one folder per
@@ -41,6 +42,8 @@ FEEDBACK_LINES=80
 WATCH=$HARNESS/core/watch.mjs
 ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
 HISTORY_TOOL=$HARNESS/core/history.mjs
+RESUME_TOOL=$HARNESS/core/resume.mjs
+AGENT_TOOL=$HARNESS/core/agent-process.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
@@ -72,9 +75,24 @@ event() {
   [[ $type == end || $type == pause ]] || save_history event "$DOC" <<<"$line"
 }
 
+# phase_event <phase> <status> [attempt] [hash of the phase in the document]
 phase_event() {
-  event phase --argjson n "$1" --arg status "$2" --argjson attempt "${3:-0}" \
-    '{n: $n, status: $status} + (if $attempt > 0 then {attempt: $attempt} else {} end)'
+  event phase --argjson n "$1" --arg status "$2" --argjson attempt "${3:-0}" --arg spec "${4:-}" \
+    '{n: $n, status: $status} + (if $attempt > 0 then {attempt: $attempt, spec: $spec} else {} end)'
+}
+
+# Where the open attempt would go on from: implement, checks, review, or never
+# when it broke a rule. Empty without an open attempt.
+RESUME_STEP=''
+save_work() {
+  local ref step=$RESUME_STEP
+  [[ -n $step ]] || return 0
+  [[ $step != never ]] || step=''
+  if ref=$(node "$RESUME_TOOL" save "$DOC" "$PHASE_N"); then
+    event saved --argjson n "$PHASE_N" --arg ref "$ref" --arg step "$step" '{n: $n, ref: $ref, step: $step}'
+  else
+    log "aviso: não consegui guardar o código incompleto."
+  fi
 }
 
 check_event() {
@@ -105,6 +123,8 @@ notify() {
 }
 
 die() {
+  save_work
+  RESUME_STEP=''
   [[ -z ${PHASE_N:-} || -z ${RUN_DIR:-} ]] || phase_event "$PHASE_N" failed
   finish_run failure "$*"
   log "PAROU: $*" >&2
@@ -132,6 +152,17 @@ interrupt() {
   fatal "parado pelo usuário."
 }
 trap interrupt INT TERM
+
+# Between a commit and its record there is no safe place to stop.
+hold_interrupt() {
+  INTERRUPTED=0
+  trap 'INTERRUPTED=1' INT TERM
+}
+
+release_interrupt() {
+  trap interrupt INT TERM
+  ((INTERRUPTED == 0)) || interrupt
+}
 
 # --- arguments and environment ------------------------------------------------
 
@@ -173,8 +204,8 @@ for tool in git jq node timeout sha256sum "$AGENT_CMD"; do
   command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
 done
 
-settings=$(node "$CONFIG_TOOL" env) || fatal "a configuração do projeto não pôde ser usada."
-while IFS='=' read -r name value; do export "$name=$value"; done <<<"$settings"
+config=$(node "$CONFIG_TOOL" all) || fatal "a configuração do projeto não pôde ser usada."
+while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env[]' <<<"$config")
 MODEL=$RALPH_MODEL
 REVIEW_MODEL=$RALPH_REVIEW_MODEL
 MAX_ATTEMPTS=$RALPH_MAX_ATTEMPTS
@@ -183,11 +214,11 @@ BASE_BRANCH=$RALPH_BASE_BRANCH
 ROADMAP=$RALPH_ROADMAP
 MAX_COST=$RALPH_MAX_COST
 [[ $RALPH_OPEN_PR != 1 ]] || OPEN_PR=1
-mapfile -t SETUP < <(node "$CONFIG_TOOL" setup)
+mapfile -t SETUP < <(jq -r '.setup[]' <<<"$config")
 # Four items per check: name, when (always or last-phase), paths (JSON) and command.
-mapfile -t CHECKS < <(node "$CONFIG_TOOL" checks)
+mapfile -t CHECKS < <(jq -r '.checks[]' <<<"$config")
 # Read once: the hooks and the guards use this copy, not the file.
-PROTECT=$(node "$CONFIG_TOOL" protect) || fatal "não consegui ler as proteções do projeto."
+PROTECT=$(jq -c .protect <<<"$config")
 mapfile -t PROTECTED_PATHS < <(jq -r '.paths[]' <<<"$PROTECT")
 mapfile -t APPEND_ONLY < <(jq -r '.appendOnly[]' <<<"$PROTECT")
 mapfile -t BLANK_ENV < <(jq -r '.blankEnv[]' <<<"$PROTECT")
@@ -205,13 +236,6 @@ if ((!PLAN_ONLY)) && [[ -z ${TORVIK_RUN_ID:-} ]]; then
   TORVIK_RUN_ID=$(node "$HISTORY_TOOL" start $$ "$DOC") || fatal "não consegui registrar a execução no banco."
   export TORVIK_RUN_ID
 fi
-
-# Passed inline: the project keeps its own .claude, and no copy of these rules
-# stays where the agent could change it.
-RULES_SETTINGS=$(node "$RULES_TOOL" settings) || die "não consegui ler as regras do harness."
-RULES_AGENTS=$(node "$RULES_TOOL" agents) || die "não consegui ler os agentes do harness."
-RULES_PROMPT=$(node "$RULES_TOOL" prompt) || die "não consegui ler as instruções do agente."
-PHASE_CHECKS=$(node "$RULES_TOOL" checks) || die "não consegui ler as checagens das fases."
 
 # --- isolation ----------------------------------------------------------------
 
@@ -291,7 +315,21 @@ if ((PLAN_ONLY)); then
   exit 0
 fi
 
-[[ -z $(git status --porcelain) ]] || die "há mudanças não commitadas. Commite, guarde ou descarte antes."
+next_phase() {
+  local n
+  for n in "${PHASES[@]}"; do
+    phase_on HEAD "$n" || { printf '%s\n' "$n"; return; }
+  done
+}
+
+NEXT_PHASE=$(next_phase)
+node "$AGENT_TOOL" stop
+if [[ -n $(git status --porcelain) ]]; then
+  [[ $PLAN == stay && -n $NEXT_PHASE && ${RALPH_RESTART:-} != 1 ]] ||
+    die "há mudanças não commitadas. Commite, guarde ou descarte antes."
+  # Left by the phase that stopped: put away, and brought back below.
+  problem=$(node "$RESUME_TOOL" collect "$DOC" "$NEXT_PHASE" 2>&1) || die "$problem"
+fi
 
 case $PLAN in
   stay) ;;
@@ -308,6 +346,14 @@ case $PLAN in
   *) die "$PLAN_NOTE" ;;
 esac
 log "Branch: $branch."
+
+# Passed inline: the project keeps its own .claude, and no copy of these rules
+# stays where the agent could change it.
+rules=$(node "$RULES_TOOL" all) || die "não consegui ler as regras do harness."
+RULES_SETTINGS=$(jq -c .settings <<<"$rules")
+RULES_AGENTS=$(jq -c .agents <<<"$rules")
+RULES_PROMPT=$(jq -r .prompt <<<"$rules")
+PHASE_CHECKS=$(jq -c .checks <<<"$rules")
 
 # The .env.local of this project points to production. Next.js never replaces a
 # variable that is already set, even empty: nothing the agent or the checks run
@@ -347,7 +393,9 @@ run_command() {
 
 # What the project needs before the first phase, such as a local database.
 run_setup() {
-  local command
+  local command before
+  ((${#SETUP[@]} > 0)) || return 0
+  before=$(node "$RESUME_TOOL" tree) || fatal "não consegui ler os arquivos do projeto."
   : >.ralph/setup.log
   for command in ${SETUP[@]+"${SETUP[@]}"}; do
     log "Preparando o ambiente: $command"
@@ -355,11 +403,55 @@ run_setup() {
       fatal "o setup falhou: $command. Veja .ralph/setup.log."
   done
   # A changed file would end up in the commit of the first phase.
-  [[ -z $(git status --porcelain) ]] || fatal "o setup alterou arquivos do projeto. Commite ou ignore esses arquivos."
+  [[ $(node "$RESUME_TOOL" tree) == "$before" ]] || fatal "o setup alterou arquivos do projeto. Commite ou ignore esses arquivos."
 }
+phase_section() {
+  awk -v n="$1" '/^## / { p = ($0 ~ "^## Fase " n "([^0-9]|$)") } p' "$(doc_file)"
+}
+
+# The loop itself writes the status lines.
+spec_hash() {
+  phase_section "$1" | grep -vE '^(Status:.*)?$' | sha256sum | cut -d' ' -f1
+}
+
+snapshot_dependencies() {
+  node "$DEPS_TOOL" snapshot >"$1/deps-before.txt" || die "não consegui ler o package.json."
+  node "$DEPS_TOOL" list-unused >"$1/unused-before.txt" || die "não consegui listar as libs sem uso."
+}
+
+# Brings back the work of the phase that stopped. Sets RESUME (JSON).
+RESUME='{}'
+resume_field() { jq -r --arg name "$1" '.[$name] // empty' <<<"$RESUME"; }
+
+resume_work() {
+  local notice step
+  [[ -n $NEXT_PHASE && ${RALPH_RESTART:-} != 1 ]] || return 0
+  # The phase is compared with the code before it, not with its own changes.
+  mkdir -p .ralph/baseline
+  snapshot_dependencies .ralph/baseline
+  if ! RESUME=$(node "$RESUME_TOOL" restore "$DOC" "$NEXT_PHASE" "$(spec_hash "$NEXT_PHASE")"); then
+    [[ -z $(git status --porcelain) ]] || fatal "não consegui trazer de volta o código incompleto."
+    log "aviso: não consegui consultar a retomada. A fase $NEXT_PHASE começa do início."
+    RESUME='{}'
+  fi
+  notice=$(resume_field notice)
+  [[ -z $notice ]] || log "aviso: $notice"
+  step=$(resume_field step)
+  [[ -n $step ]] || return 0
+  case $step in
+    implement) log "Retomando a fase $NEXT_PHASE pela implementação." ;;
+    checks) log "Retomando a fase $NEXT_PHASE pelas checagens." ;;
+    review) log "Retomando a fase $NEXT_PHASE pela revisão." ;;
+  esac
+  [[ $(resume_field isSpecChanged) != true ]] || log "aviso: a fase $NEXT_PHASE mudou no documento depois que parou."
+}
+
 # Before the setup, which may already write to the database.
 problem=$(node "$LOCAL_ENV_TOOL" 2>&1) || fatal "$problem. Confira protect.localEnv."
 mkdir -p .ralph
+# Before the setup: a migration already applied to the local database has to be in
+# the project again.
+resume_work
 sync_dependencies
 run_setup
 ((${#CHECKS[@]} > 0)) || log "aviso: nenhuma checagem configurada. Só o revisor confere as fases."
@@ -374,10 +466,6 @@ mkdir -p "$RUN_DIR"
 BUDGET_ID=${RALPH_BUDGET_ID:-$(basename "$RUN_DIR")}
 
 # --- phase document -----------------------------------------------------------
-
-phase_section() {
-  awk -v n="$1" '/^## / { p = ($0 ~ "^## Fase " n "([^0-9]|$)") } p' "$(doc_file)"
-}
 
 # listed_deps <phase> <aprovadas|removidas>
 listed_deps() {
@@ -423,7 +511,9 @@ undo_instruction_changes() {
 }
 
 check_guards() {
-  local violations
+  local violations step=$RESUME_STEP
+  # Work that breaks a rule is kept, but never resumed.
+  RESUME_STEP=never
   [[ $(harness_hash) == "$HARNESS_HASH" ]] || die "o harness ou o documento de fases foi alterado."
   [[ $(protected_hash) == "$PROTECTED_HASH" ]] || die "um caminho protegido foi alterado (protect.paths)."
   violations=$(node "$DEPS_TOOL" check "$RUN_DIR/deps-before.txt" "$DEPS" "$REMOVABLE") ||
@@ -436,6 +526,7 @@ check_guards() {
     die "um arquivo existente de protect.appendOnly foi alterado."
   fi
   undo_instruction_changes
+  RESUME_STEP=$step
 }
 
 # --- agent and checks ---------------------------------------------------------
@@ -496,10 +587,12 @@ run_agent() {
     ${budget[@]+"${budget[@]}"} \
     "$@" </dev/null >"$stream" 2>"$out.err" &
   AGENT_PID=$!
+  node "$AGENT_TOOL" record "$AGENT_PID"
   wait "$AGENT_PID"
   status=$?
   AGENT_PID=''
-  [[ $(node "$HISTORY_TOOL" fingerprint 2>/dev/null) == "$history" ]] || die "o banco do Torvik foi alterado durante a sessão."
+  rm -f .ralph/agent.json
+  [[ $(node "$HISTORY_TOOL" fingerprint 2>/dev/null) == "$history" ]] || { RESUME_STEP=never; die "o banco do Torvik foi alterado durante a sessão."; }
   # The last "result" event is the answer; a fake agent may print a bare object.
   jq -cR 'fromjson? | select(.type? == "result")' "$stream" | tail -n 1 >"$out"
   [[ -s $out ]] || tail -n 1 "$stream" >"$out"
@@ -601,8 +694,69 @@ phase_done() {
   phase_on HEAD "$1"
 }
 
+# implement_phase <phase> <attempt> <feedback>
+implement_phase() {
+  local n=$1 attempt=$2 feedback=$3 prompt result unconfirmed
+  log "Fase $n, tentativa $attempt de $MAX_ATTEMPTS: implementando."
+  prompt="$RULES_PROMPT
+
+Documento de fases: $DOC
+Fase a implementar: $n"
+  if ((resumed)); then
+    prompt+="
+
+Esta fase foi interrompida e está sendo retomada. O trabalho feito até aqui continua nos arquivos: confira o que já existe antes de escrever."
+    [[ $(resume_field isSpecChanged) != true ]] || prompt+=" A fase mudou no documento depois disso: vale o texto atual."
+  fi
+  [[ -z $feedback ]] || prompt+="
+
+A tentativa anterior foi reprovada. O trabalho dela continua nos arquivos. Corrija:
+
+$feedback"
+  unconfirmed=$(node "$RESUME_TOOL" unconfirmed "$DOC" "$n" 2>/dev/null)
+  [[ -z $unconfirmed ]] || prompt+="
+
+Tarefas a confirmar. Foram dadas como prontas, mas a fase não foi aprovada. Confira cada uma:
+
+$unconfirmed"
+
+  result=$RUN_DIR/fase-$n-tentativa-$attempt.json
+  run_agent "$result" implement "$attempt" "$prompt" --model "$MODEL" ${allowed[@]+--allowedTools "${allowed[@]}"}
+  jq -r '.result // empty' "$result" >"$RUN_DIR/fase-$n-relatorio.md"
+  if grep -q '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md"; then
+    die "fase $n bloqueada: $(grep -m1 '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md")"
+  fi
+  # Kept out of the commit, and here so that a resumed loop can describe the
+  # work of earlier runs.
+  mkdir -p .ralph/reports
+  grep -v '^RALPH-TASK' "$RUN_DIR/fase-$n-relatorio.md" >"$(report_file "$n")"
+  check_guards
+}
+
+# commit_phase <phase>
+commit_phase() {
+  local n=$1 recorded=0
+  # Versioned documents go in the commit of the phase; written after it, they
+  # would leave changes behind and stop the next feature.
+  if has_versioned_documents; then
+    record_delivery "$n"
+    recorded=1
+  fi
+  hold_interrupt
+  git add -A && git commit -q -m "$(commit_subject "$n")" || die "o commit da fase $n falhou."
+  printf '%s#%s\t%s\n' "$DOC" "$n" "$(git log -1 --format='%at %s')" >>"$LEDGER"
+  RESUME_STEP=''
+  ((recorded)) || record_delivery "$n"
+  mark_installed
+  log "Fase $n: commitada."
+  phase_event "$n" done
+  node "$RESUME_TOOL" forget "$DOC" "$n"
+  PHASE_N=''
+  release_interrupt
+}
+
 run_phase() {
-  local n=$1 attempt feedback='' prompt result verdict recorded command
+  local n=$1 attempt first=1 step=implement feedback='' result verdict command resumed=0
   local -a allowed
   PHASE_N=$n
   DEPS=$(listed_deps "$n" aprovadas)
@@ -614,45 +768,57 @@ run_phase() {
     [[ -z $command ]] || allowed+=("Bash($command:*)")
   done <<<"$(approved_evals "$n")"
 
-  node "$DEPS_TOOL" snapshot >"$RUN_DIR/deps-before.txt" || die "não consegui ler o package.json."
-  node "$DEPS_TOOL" list-unused >"$RUN_DIR/unused-before.txt" || die "não consegui listar as libs sem uso."
+  if [[ $n == "$NEXT_PHASE" && -n $(resume_field step) ]]; then
+    resumed=1
+    step=$(resume_field step)
+    feedback=$(resume_field feedback)
+    first=$(resume_field attempt)
+    # The user ran it again: the phase gets all its attempts.
+    ((first <= MAX_ATTEMPTS)) || first=1
+    cp .ralph/baseline/{deps,unused}-before.txt "$RUN_DIR/"
+    phase_report "$n" >"$RUN_DIR/fase-$n-relatorio.md"
+  else
+    snapshot_dependencies "$RUN_DIR"
+  fi
   HARNESS_HASH=$(harness_hash)
   PROTECTED_HASH=$(protected_hash)
 
-  for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+  for ((attempt = first; attempt <= MAX_ATTEMPTS; attempt++)); do
     wait_if_paused
-    log "Fase $n, tentativa $attempt de $MAX_ATTEMPTS: implementando."
-    phase_event "$n" running "$attempt"
-    prompt="$RULES_PROMPT
+    phase_event "$n" running "$attempt" "$(spec_hash "$n")"
+    RESUME_STEP=$step
+    save_work
 
-Documento de fases: $DOC
-Fase a implementar: $n"
-    [[ -z $feedback ]] || prompt+="
-
-A tentativa anterior foi reprovada. O trabalho dela continua nos arquivos. Corrija:
-
-$feedback"
-
-    result=$RUN_DIR/fase-$n-tentativa-$attempt.json
-    run_agent "$result" implement "$attempt" "$prompt" --model "$MODEL" ${allowed[@]+--allowedTools "${allowed[@]}"}
-    jq -r '.result // empty' "$result" >"$RUN_DIR/fase-$n-relatorio.md"
-    if grep -q '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md"; then
-      die "fase $n bloqueada: $(grep -m1 '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md")"
+    if [[ $step == implement ]]; then
+      implement_phase "$n" "$attempt" "$feedback"
+      step=checks RESUME_STEP=checks
+      save_work
+    else
+      # A rule may have changed since the work was saved.
+      check_guards
     fi
-    check_guards
 
-    log "Fase $n: conferindo."
-    if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md"; then
-      feedback=$(cat "$RUN_DIR/fase-$n-checagens-$attempt.md")
-      rejected_event "$n" checks "$RUN_DIR/fase-$n-checagens-$attempt.md"
-      log "Fase $n: checagens falharam."
-      continue
-    fi
-    if ! has_new_test "$n"; then
-      feedback='Não há teste novo ou alterado que comprove a fase.'
-      rejected_event "$n" no-test
-      log "Fase $n: sem teste."
-      continue
+    if [[ $step == checks ]]; then
+      log "Fase $n: conferindo."
+      if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md"; then
+        feedback=$(cat "$RUN_DIR/fase-$n-checagens-$attempt.md")
+        rejected_event "$n" checks "$RUN_DIR/fase-$n-checagens-$attempt.md"
+        log "Fase $n: checagens falharam."
+        step=implement
+        continue
+      fi
+      if ! has_new_test "$n"; then
+        feedback='Não há teste novo ou alterado que comprove a fase.'
+        rejected_event "$n" no-test
+        log "Fase $n: sem teste."
+        step=implement
+        continue
+      fi
+      RESUME_STEP=review
+      save_work
+    elif is_last_phase "$n"; then
+      # They passed on this same code, before the run stopped.
+      LAST_CHECKS_DONE=1
     fi
 
     wait_if_paused
@@ -667,31 +833,16 @@ $feedback"
       feedback=$(jq -r '.result // empty' "$result")
       rejected_event "$n" review "$result"
       log "Fase $n: reprovada pelo reviewer."
+      step=implement
       continue
     fi
     check_event "$n" revisor pass
 
-    # Kept out of the commit, and here so that a resumed loop can describe the
-    # phases of earlier runs.
-    mkdir -p .ralph/reports
-    grep -v '^RALPH-TASK' "$RUN_DIR/fase-$n-relatorio.md" >"$(report_file "$n")"
-    # Versioned documents go in the commit of the phase; written after it, they
-    # would leave changes behind and stop the next feature.
-    recorded=0
-    if has_versioned_documents; then
-      record_delivery "$n"
-      recorded=1
-    fi
-    git add -A && git commit -q -m "$(commit_subject "$n")" || die "o commit da fase $n falhou."
-    printf '%s#%s\t%s\n' "$DOC" "$n" "$(git log -1 --format='%at %s')" >>"$LEDGER"
-    ((recorded)) || record_delivery "$n"
-    mark_installed
-    log "Fase $n: commitada."
-    phase_event "$n" done
+    commit_phase "$n"
     notify phase "Fase $n de ${#PHASES[@]}: $(phase_title "$n")" "$(feature_name)"
     return 0
   done
-  die "a fase $n falhou $MAX_ATTEMPTS vezes. Os arquivos ficaram como estão."
+  die "a fase $n falhou $MAX_ATTEMPTS vezes. O código ficou guardado: rode de novo para continuar dele."
 }
 
 # --- description and pull request -----------------------------------------------

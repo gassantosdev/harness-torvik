@@ -128,6 +128,20 @@ Decidido em 30/12/2026, na etapa 2.
 - **Banco alterado durante uma sessão do agente:** o loop para. A comparação olha só o projeto, porque os outros gravam ao mesmo tempo.
 - **`projectId`:** acompanha o projeto se a pasta mudar de lugar. Duas pastas com o mesmo ID são recusadas.
 
+## D14. Como a retomada funciona
+
+Decidido em 30/12/2026, na etapa 2.
+
+- **Onde fica o código incompleto:** num commit fora das branches, em `refs/torvik/<funcionalidade>/<fase>`. Não vai no push e sai quando a fase é commitada. Arquivo ignorado pelo Git não entra.
+- **Quando é guardado:** no começo de cada etapa e quando a execução para. Por isso a retomada funciona também depois de desligar o computador.
+- **Numa fase sozinha**, os arquivos também continuam na pasta. **Num roadmap**, a pasta é limpa para a próxima funcionalidade.
+- **Mudança feita à mão** com a fase parada é aceita, e as checagens rodam de novo. Em `torvik.config.json`, `.claude/` ou `protect.paths` é recusada, porque entraria no commit da fase.
+- **Fase alterada no documento:** aviso, e volta para a implementação.
+- **Código que quebrou uma regra**, como uma migration alterada, é guardado, mas não é retomado sozinho.
+- **Conflito com commits novos:** a fase recomeça, e o código antigo fica guardado em outra referência, mostrada no log.
+- **Agente que sobrou** de um loop morto à força é encerrado antes da retomada.
+- **Antes do `setup`:** o código volta primeiro. Uma migration já aplicada no banco local precisa estar no projeto (caso do `sindico-ia`).
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -137,5 +151,5 @@ Decidido em 30/12/2026, na etapa 2.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D13, configuração e tabelas.
+Aprovado: decisões D1 a D14, configuração e tabelas.
 Etapa 1 do [plano](plano-v1.md) concluída. Próxima: etapa 2.

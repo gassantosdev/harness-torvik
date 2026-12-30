@@ -10,7 +10,7 @@ const RUN_COLUMNS = `SELECT runs.id, runs.pid, runs.pid_start, runs.document, ru
   FROM runs JOIN projects ON projects.id = runs.project_id`;
 
 /** When the process started, or null if it ended. */
-function startOf(pid) {
+export function startOf(pid) {
   try {
     if (existsSync('/proc/self/stat')) {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
