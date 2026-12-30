@@ -2,6 +2,7 @@
 import path from 'node:path';
 
 import { costTable, money } from './costs.mjs';
+import { isRoadmap } from './document.mjs';
 import { percentOf, readIfExists, streamOf } from './progress.mjs';
 
 const VERSION = '1.0.0';
@@ -100,6 +101,9 @@ function statusText({ waitingUntil }, { isPaused, step, attempt, now }, { action
   return `${step?.kind === 'review' ? 'Revisor: ' : ''}${action ?? 'Aguardando o agente'}...`;
 }
 
+const continueText = ({ root, document }) =>
+  `Rode \`vik run${isRoadmap(path.join(root, document)) ? '' : ` ${document}`}\` para continuar de onde parou.`;
+
 /** The cost of a session is only known when it ends. */
 function sessionText({ session, now }) {
   if (!session) return '-';
@@ -184,6 +188,7 @@ export function drawFrame(execution, progress, log) {
   const spinnerAt = end || progress.isPaused || execution.waitingUntil ? null : lines.length;
   lines.push(
     end ?? statusText(execution, progress, activity, log),
+    ...(end && execution.status !== 'success' ? [continueText(execution)] : []),
     ...section('📜 LOGS'),
     ...progress.attempts
       .slice(-LOG_LINES)

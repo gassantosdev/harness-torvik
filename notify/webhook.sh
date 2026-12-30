@@ -4,6 +4,7 @@
 #
 # Uso (chamado pelo loop.sh via RALPH_NOTIFY_CMD):
 #   notify/webhook.sh <phase|success|failure> <title> [details]
+#   notify/webhook.sh check   só confere se há um endereço (sai com 1 se não houver)
 #
 # Variáveis de ambiente (ou definidas no .env.local ou .env do diretório atual):
 #   RALPH_WEBHOOK_URL     URL de destino do POST (se vazia, sai silenciosamente sem erro)
@@ -15,7 +16,7 @@ KIND=${1:-}
 TITLE=${2:-}
 DETAILS=${3:-}
 
-if [[ -z $KIND || -z $TITLE ]]; then
+if [[ $KIND != check ]] && [[ -z $KIND || -z $TITLE ]]; then
   printf 'uso: %s <phase|success|failure> <title> [details]\n' "$0" >&2
   exit 1
 fi
@@ -35,6 +36,11 @@ URL=$(env_or_dotenv RALPH_WEBHOOK_URL)
 KEY=$(env_or_dotenv RALPH_WEBHOOK_KEY)
 SOURCE=$(env_or_dotenv RALPH_WEBHOOK_SOURCE)
 SOURCE=${SOURCE:-$(basename "$PWD")}
+
+if [[ $KIND == check ]]; then
+  [[ -n $URL ]]
+  exit
+fi
 
 # Sem webhook configurado (ex.: outra máquina ou teste em repositório temporário), apenas ignora.
 [[ -n $URL ]] || exit 0

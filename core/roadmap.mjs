@@ -25,7 +25,8 @@ import { originalOf, parsePhases, slugOf } from './document.mjs';
 import { saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
 import { collect } from './resume.mjs';
-import { claimRun, endRun } from './runs.mjs';
+import { notificationWarning } from './notifier.mjs';
+import { claimRun, endRun, failureOf } from './runs.mjs';
 import { clean, isDirty, saveWork } from './workpoint.mjs';
 
 const LOOP = path.join(
@@ -248,6 +249,8 @@ const planOf = (rows, base) =>
 function runRoadmap(roadmap, extraArgs, runId) {
   const base = process.env.RALPH_BASE_BRANCH;
   isolate(loadConfig());
+  const warning = notificationWarning(process.cwd());
+  if (warning) console.log(`[roadmap] aviso: ${warning}`);
   const rows = loadRoadmap(roadmap);
   collectLeftovers(rows, runId);
   const delivered = new Set();
@@ -348,7 +351,7 @@ function runRegistered(roadmap, extraArgs) {
   let end = ['failure', 'O roadmap parou com um erro.'];
   try {
     const code = runRoadmap(roadmap, extraArgs, runId);
-    end = code === 0 ? ['success', 'Roadmap concluído.'] : ['failure', 'O roadmap terminou com pendências.'];
+    end = code === 0 ? ['success', 'Roadmap concluído.'] : ['failure', failureOf(runId) ?? 'O roadmap terminou com pendências.'];
     return code;
   } catch (error) {
     end = ['failure', error.message];

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { database, transaction } from './database.mjs';
 import { slugOf } from './document.mjs';
 import { failedCommands, reviewReasons } from './reasons.mjs';
-import { claimRun, closeAttempts, endRun } from './runs.mjs';
+import { claimRun, closeAttempts, endRun, saveFailure } from './runs.mjs';
 
 const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
@@ -230,6 +230,7 @@ function endDocument(runId, doc, status, message) {
     setFeature(db, projectId, doc, status === 'success' ? 'done' : 'failed');
   });
   if (process.env.RALPH_IN_ROADMAP !== '1') endRun(runId, status, message);
+  else if (status !== 'success') saveFailure(runId, `${slugOf(doc)}: ${message}`);
 }
 
 /** Only this project: the others may be writing at the same time. */
