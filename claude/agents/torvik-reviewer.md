@@ -27,7 +27,7 @@ O pedido informa o documento de fases e o número da fase. Se faltar um dos dois
 - a fase deixou uma lib sem uso;
 - código, comentário ou texto versionado cita o harness, as fases ou `.harness/`;
 - há código além do que a fase pede, ou o código substituído continua no projeto;
-- um teste ou regra de lint foi enfraquecido.
+- um teste, regra de lint ou caso de eval foi enfraquecido.
 
 ## Regras do projeto
 

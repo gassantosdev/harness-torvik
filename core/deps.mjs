@@ -2,12 +2,13 @@
 // the command, and by loop.sh, which checks package.json afterwards.
 //
 // Usage (called by loop.sh only):
-//   node core/deps.mjs snapshot [package.json]      (stdin without a file)
+//   node core/deps.mjs snapshot [ref]     every package.json, now or in a Git ref
 //   node core/deps.mjs check <snapshot> <approved> <removable>
 //   node core/deps.mjs list-unused
 //   node core/deps.mjs unused <list-unused of the start of the phase>
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SECTIONS = [
@@ -69,15 +70,43 @@ function versionsOf(text) {
   );
 }
 
+const git = (...args) =>
+  execFileSync('git', args, { encoding: 'utf8', maxBuffer: 50 * 1024 * 1024 });
+
+/** "file name" → version, for every package.json: a repository may have more than one. */
+function readManifests(ref) {
+  const files = ref
+    ? git('ls-tree', '-r', '--name-only', ref)
+    : git('ls-files', '--cached', '--others', '--exclude-standard');
+  const manifests = files
+    .split('\n')
+    .filter((file) => path.basename(file) === 'package.json' && (ref || existsSync(file)));
+  return new Map(
+    manifests.flatMap((file) =>
+      [...versionsOf(ref ? git('show', `${ref}:${file}`) : readFileSync(file, 'utf8'))].map(
+        ([name, version]) => [`${file} ${name}`, version],
+      ),
+    ),
+  );
+}
+
 /** The changes from one manifest to another that the phase did not approve. */
 export function findViolations(before, after, approvals, removable) {
+  const parse = (key) => {
+    const space = key.lastIndexOf(' ');
+    const file = key.slice(0, space);
+    return { name: key.slice(space + 1), place: file === 'package.json' ? '' : ` (${file})` };
+  };
   const changed = [...after]
-    .filter(([name, version]) => before.get(name) !== version)
-    .filter(([name, version]) => !isApproved({ name, version }, approvals))
-    .map(([name, version]) => `${name}@${version} fora da lista aprovada`);
+    .filter(([key, version]) => before.get(key) !== version)
+    .map(([key, version]) => ({ ...parse(key), version }))
+    .filter((dependency) => !isApproved(dependency, approvals))
+    .map(({ name, version, place }) => `${name}@${version} fora da lista aprovada${place}`);
   const removed = [...before.keys()]
-    .filter((name) => !after.has(name) && !removable.includes(name))
-    .map((name) => `${name} removida sem aprovação`);
+    .filter((key) => !after.has(key))
+    .map(parse)
+    .filter(({ name }) => !removable.includes(name))
+    .map(({ name, place }) => `${name} removida sem aprovação${place}`);
   return [...changed, ...removed];
 }
 
@@ -124,9 +153,7 @@ function listUnused() {
 
 function main([command, file, approved, removable]) {
   if (command === 'snapshot') {
-    const text = !file || existsSync(file) ? readFileSync(file ?? 0, 'utf8') : '';
-    for (const [name, version] of versionsOf(text.trim() || '{}'))
-      console.log(`${name} ${version}`);
+    for (const [key, version] of readManifests(file)) console.log(`${key}\t${version}`);
     return 0;
   }
   if (command === 'list-unused') {
@@ -147,11 +174,11 @@ function main([command, file, approved, removable]) {
     readFileSync(file, 'utf8')
       .split('\n')
       .filter(Boolean)
-      .map((line) => [line.split(' ')[0], line.slice(line.indexOf(' ') + 1)]),
+      .map((line) => line.split('\t')),
   );
   const violations = findViolations(
     before,
-    versionsOf(readFileSync('package.json', 'utf8')),
+    readManifests(),
     parseList(approved),
     parseList(removable),
   );

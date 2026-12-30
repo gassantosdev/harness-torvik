@@ -36,7 +36,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `git.branch` | Nome da branch de cada funcionalidade; `{feature}` é o nome do documento de fases. Não troque com uma funcionalidade em andamento: a branch antiga não seria encontrada |
 | `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
 | `setup` | Comandos que rodam antes do loop, na ordem. Num roadmap, rodam a cada funcionalidade: precisam poder repetir. Se um falhar ou alterar arquivos do projeto, o loop para |
-| `checks` | Checagens, na ordem. Com `"when": "last-phase"`, só na última fase ou na fase que citar o comando. O agente recebe permissão para rodar cada uma. As de toda fase também rodam quando o agente termina, para ele corrigir antes da conferência. Só roda o que está na lista: se o projeto tem `test:e2e` fora dela, o loop avisa |
+| `checks` | Checagens, na ordem. Com `paths`, a checagem só roda se algo mudou neles, como `["web"]`. Com `"when": "last-phase"`, só na última fase ou na fase que citar o comando. O agente recebe permissão para rodar cada uma. As de toda fase também rodam quando o agente termina, para ele corrigir antes da conferência. Só roda o que está na lista: se o projeto tem `test:e2e` fora dela, o loop avisa |
 | `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
@@ -44,8 +44,25 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 O `protect` só acrescenta: os bloqueios do harness valem mesmo com ele vazio.
 
 - `paths`: pasta ou arquivo, sem `*`. O agente pode ler, mas não alterar, criar nem apagar. O loop confere depois de cada sessão e para se algo mudou.
-- `commands`: proibidos para o agente em qualquer posição da linha. `prisma migrate reset` bloqueia também `npx prisma migrate reset --force`. É uma comparação de texto: evita engano, não quem queira contornar.
+- `appendOnly`: pasta que só aceita arquivo novo, como a de casos de eval. Os que já estão no Git não mudam. As migrations já funcionam assim.
+- `localEnv`: variáveis com endereço que precisa ser desta máquina, como `DATABASE_URL`. O loop confere o ambiente e os `.env` da raiz antes do `setup`, e para sem mostrar o valor.
+- `commands`: proibidos para o agente em qualquer posição da linha. `prisma studio` bloqueia também `npx prisma studio --port 5555`. É uma comparação de texto: evita engano, não quem queira contornar.
 - `blankEnv`: nomes de variáveis que chegam vazias ao `setup`, ao agente e às checagens. Não vale para ferramenta que faz o `.env` substituir o ambiente.
+
+Exemplo com banco local e um front em `web/`:
+
+```jsonc
+"setup": ["docker compose up -d --wait db", "npx prisma migrate deploy"],
+"checks": [
+  { "name": "prisma", "run": "npx prisma generate" },
+  { "name": "testes", "run": "npm test" },
+  { "name": "web", "run": "npm --prefix web run build", "paths": ["web"] },
+  { "name": "e2e", "run": "npx prisma migrate deploy && npm run test:e2e", "when": "last-phase" }
+],
+"protect": { "localEnv": ["DATABASE_URL"], "appendOnly": ["evals"] }
+```
+
+Eval gasta dinheiro, então não fica na configuração: a fase aprova cada um com a linha ``Evals aprovados: `npm run eval:nome` ``, e só esses o agente pode rodar.
 
 Regras de leitura:
 

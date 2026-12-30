@@ -33,6 +33,14 @@ describe('comandos, sempre', () => {
     ['npm run db:push', BLOCKED],
     ['npx sanity dataset delete production', BLOCKED],
     ['npm run sanity -- deploy', BLOCKED],
+    ['npx prisma migrate reset --force', BLOCKED],
+    ['prisma db push --accept-data-loss', BLOCKED],
+    ['docker compose down -v', BLOCKED],
+    ['docker compose config', BLOCKED],
+    ['npx prisma db execute --stdin <<< "DROP TABLE users"', BLOCKED],
+    ['docker compose down', ALLOWED],
+    ['npx prisma migrate dev --name x', ALLOWED],
+    ['rm -rf dist', ALLOWED],
     ['vercel --prod', BLOCKED],
     ['npx vercel env pull', BLOCKED],
     ['git push --force origin feat/x', BLOCKED],
@@ -104,7 +112,7 @@ describe('Stop', () => {
     try {
       if (hasChange) repository.write('src/users/create-user.use-case.ts', '');
       const dir = repository.git('rev-parse', '--show-toplevel').trim();
-      const env = { CLAUDE_PROJECT_DIR: dir, ...(checks && { RALPH_CHECKS: JSON.stringify(checks) }) };
+      const env = { CLAUDE_PROJECT_DIR: dir, ...(checks && { RALPH_CHECKS: JSON.stringify(checks.map((run) => ({ run, paths: [] }))) }) };
       return [false, true].map((held) => runHook('stop.mjs', { stop_hook_active: held }, env));
     } finally {
       repository.remove();

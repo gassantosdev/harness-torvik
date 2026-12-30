@@ -34,6 +34,10 @@ case $FAKE_MODE in
   migration) echo x >>supabase/migrations/1_init.sql ;;
   next-dev) echo x >>AGENTS.md ;;
   add-unused) set_deps '.dependencies.lodash = "^4.0.0"' ;;
+  web) mkdir -p web && echo x >web/page.txt ;;
+  web-lib) jq '.dependencies.lodash = "^4"' web/package.json >w.new && mv w.new web/package.json ;;
+  eval-case) echo x >>evals/cases.json ;;
+  new-eval-case) echo x >evals/new.json ;;
   unused) sed -i d app.ts ;;
   production-env)
     if [[ -n $SUPABASE_URL$SUPABASE_SERVICE_ROLE_KEY$RESEND_API_KEY$NEXT_PUBLIC_POSTHOG_KEY || -z ${SUPABASE_URL+set} ]]; then

@@ -6,7 +6,7 @@ import { CONFIG, ROOT, runHook, withRepository } from './support.mjs';
 
 const PROTECT = {
   paths: ['infra', 'src/legacy/', 'app/[id]/page.tsx'],
-  commands: ['terraform apply', 'prisma migrate reset', './deploy.sh'],
+  commands: ['terraform apply', 'prisma studio', './deploy.sh'],
 };
 const LOOP = { RALPH_LOOP: '1', RALPH_PROTECT: JSON.stringify(PROTECT) };
 
@@ -36,8 +36,8 @@ describe('protect no hook', () => {
       'cd x && FOO=1 terraform  apply -auto-approve',
       'bash -c "terraform apply"',
       '/usr/bin/terraform apply',
-      'npx prisma migrate reset --force',
-      'npx prisma@6 migrate reset',
+      'npx prisma studio --port 1',
+      'npx prisma@6 studio',
       './deploy.sh prod',
       'echo x > infra/main.tf',
       'echo x >infra/main.tf',

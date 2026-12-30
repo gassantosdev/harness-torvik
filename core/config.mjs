@@ -3,7 +3,7 @@
 // Usage (called by loop.sh only):
 //   node core/config.mjs env      the RALPH_* variables of the run, NAME=value
 //   node core/config.mjs setup    one command per line
-//   node core/config.mjs checks   three lines per check: name, when and command
+//   node core/config.mjs checks   four lines per check: name, when, paths (JSON) and command
 //   node core/config.mjs protect  the protect group, as JSON in one line
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -23,7 +23,7 @@ const DEFAULTS = {
   limits: { attempts: 3, timeout: '30m', maxCostUsd: null },
   onFailure: { countdown: '5m', maxFailedInRow: 2 },
   onQuota: { maxWait: '5h', pauseAt: 0.95 },
-  protect: { paths: [], commands: [], blankEnv: [] },
+  protect: { paths: [], appendOnly: [], commands: [], blankEnv: [], localEnv: [] },
 };
 
 const isObject = (value) =>
@@ -100,7 +100,13 @@ const LISTINGS = {
     Object.entries(toEnvironment(config)).map(([name, value]) => `${name}=${value}`),
   setup: ({ setup }) => setup,
   protect: ({ protect }) => [JSON.stringify(protect)],
-  checks: ({ checks }) => checks.flatMap(({ name, when, run }) => [name, when ?? 'always', run]),
+  checks: ({ checks }) =>
+    checks.flatMap(({ name, when, paths, run }) => [
+      name,
+      when ?? 'always',
+      JSON.stringify(paths ?? []),
+      run,
+    ]),
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

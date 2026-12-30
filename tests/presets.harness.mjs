@@ -68,7 +68,7 @@ describe('presets', () => {
             assert.doesNotMatch(text, foreign);
             assert.ok(!text.includes('__'), text);
           }
-          assert.deepEqual(JSON.parse(repository.hookChecks('checks')), checks.map(({ run }) => run));
+          assert.deepEqual(JSON.parse(repository.hookChecks('checks')), checks.map(({ run }) => ({ run, paths: [] })));
           assert.equal(repository.hookChecks('review-checks'), '');
         },
       );
