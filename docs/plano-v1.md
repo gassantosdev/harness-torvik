@@ -6,7 +6,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 | # | Etapa | Depende de | Situação |
 |---|---|---|---|
-| 1 | Núcleo fora do projeto | — | pendente |
+| 1 | Núcleo fora do projeto | — | em andamento (1.1 concluída em 30/12) |
 | 2 | Banco e retomada por etapa | 1 | pendente |
 | 3 | Cota | 2 | pendente |
 | 4 | Falha e menu | 2 | pendente |
@@ -37,12 +37,12 @@ O `torvik` roda um documento de fases num projeto que só tem o `torvik.config.j
 | Tarefa | Teste que comprova |
 |---|---|
 | 1.1 Provar que hooks, permissões e agentes funcionam carregados de fora (`--settings`, `--agents`), junto com o `.claude/` do projeto. **Gasta um pouco de cota** | Num repositório temporário, o hook externo bloqueia a leitura do `.env`, a permissão externa vale, o `reviewer` externo responde e o que é do projeto continua valendo |
-| 1.2 Trazer do `portfolio` loop, painel, roadmap, menu, libs, hooks, agentes, prompts e testes | Os testes trazidos passam no novo repositório |
+| 1.2 Trazer do `portfolio` loop, painel, roadmap, menu, libs, hooks, agentes, prompts e testes | Os testes trazidos passam no novo repositório. Um hook externo bloqueia também dentro de um subagente |
 | 1.3 Ler e validar o `torvik.config.json` | Campo faltando, tipo errado ou versão desconhecida param com mensagem clara |
 | 1.4 Trocar por configuração o que é fixo: checagens, pastas de código, `setup`, `blankEnv`, caminhos e comandos | O mesmo loop passa com uma configuração `nestjs` e outra `nextjs` |
 | 1.5 Trazer do `sindico-ia` a subida do banco local, a checagem do `web/` e os evals aprovados | Cada opção roda quando configurada e não roda quando ausente |
 | 1.6 Comando `torvik`, instalado na máquina, com `watch`, `status` e `test` | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git |
-| 1.7 Proteger a configuração, a pasta do harness e o banco contra o agente | Alterar qualquer um durante a fase para o loop |
+| 1.7 Proteger a configuração, a pasta do harness e o banco contra o agente | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |
 
 **Se a 1.1 falhar, o desenho é revisto antes da 1.2.**
 
@@ -103,7 +103,7 @@ A forma de marcar a aprovação no arquivo (4.9) será definida no início desta
 | 5.4 Presets `nestjs` e `nextjs` | Cada um gera checagens e permissões próprias |
 | 5.5 Arquitetura válida para o agente e o revisor | As regras escolhidas aparecem nos dois pedidos |
 | 5.6 `torvik config` | Altera uma resposta sem mexer nas outras |
-| 5.7 `torvik doctor` | Acusa comando negado, ferramenta ausente e variável de produção, sem chamar o Claude |
+| 5.7 `torvik doctor` | Acusa comando negado, ferramenta ausente, variável de produção e pasta não confiável, sem chamar o Claude |
 | 5.8 Trazer o `refinar-projeto` e os modelos | Os documentos gerados são aceitos pelo loop |
 
 ## Etapa 6: notificações
@@ -133,7 +133,7 @@ O workflow atual continua atendendo o `sindico-ia` e o `portfolio` até a troca 
 
 | Risco | O que fazer |
 |---|---|
-| Regras de fora não valerem, ou rodarem em dobro com as do projeto | Tarefa 1.1, antes de qualquer cópia |
+| Regras de fora não valerem, ou rodarem em dobro com as do projeto | Comprovado na 1.1 (D11). Repetir o teste quando o Claude Code mudar de versão |
 | O agente contornar um bloqueio por um script | O hook evita o erro comum. O harness confere os arquivos protegidos depois de cada sessão |
 | Perder um comportamento que já funciona | Testes atuais primeiro, mudança depois |
 | O Claude Code mudar os dados de cota | Dado desconhecido é tratado como erro comum, com tudo salvo |

@@ -97,6 +97,16 @@ Skills não são perguntadas uma a uma: basta estarem em `.claude/skills`. O ini
 
 Tudo é configurável, menos: não ler o `.env`, não fazer push na branch principal e não deixar o agente alterar o próprio harness. A configuração tem versão, para ser convertida quando o formato mudar.
 
+## D11. Regras do harness carregadas de fora
+
+Comprovado em 30/12/2026 (tarefa 1.1), no Claude Code 2.1.358: `--settings` e `--agents` funcionam junto com o `.claude/` do projeto. `--plugin-dir` não é necessário.
+
+- Hooks dos dois lados rodam, e basta um bloquear. Comando idêntico roda uma vez.
+- Os `allow` se somam e o `deny` de qualquer lado vence. Por isso, toda proibição do harness é `deny` ou hook.
+- Em agente ou variável de mesmo nome, vale o do harness. Os agentes levam o prefixo `torvik-` para não esconder os do projeto.
+- O arquivo externo sempre leva `disableAllHooks: false` e o `deny` do `.env`. Sem isso, um projeto que desliga os hooks desliga também a proteção.
+- O `allow` do projeto só vale em pasta confiável no Claude Code. O harness avisa, mas não marca a confiança: isso cabe ao usuário.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -106,5 +116,5 @@ Tudo é configurável, menos: não ler o `.env`, não fazer push na branch princ
 
 ## Aprovações
 
-Aprovado: decisões D1 a D10, configuração e tabelas.
-Pendente: início do desenvolvimento, pela etapa 1 do [plano](plano-v1.md).
+Aprovado: decisões D1 a D11, configuração e tabelas.
+Em andamento: etapa 1 do [plano](plano-v1.md).
