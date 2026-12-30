@@ -47,6 +47,7 @@ HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
 QUOTA_TOOL=$HARNESS/core/quota.mjs
+NOTIFIER_TOOL=$HARNESS/core/notifier.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
@@ -888,7 +889,7 @@ run_phase() {
     notify phase "Fase $n de ${#PHASES[@]}: $(phase_title "$n")" "$(feature_name)"
     return 0
   done
-  die "a fase $n falhou $MAX_ATTEMPTS vezes. O código ficou guardado: rode de novo para continuar dele."
+  die "a fase $n falhou $MAX_ATTEMPTS vezes. O código ficou guardado."
 }
 
 # --- description and pull request -----------------------------------------------
@@ -970,6 +971,11 @@ open_pull_request() {
 # --- main -----------------------------------------------------------------------
 
 printf '%s\n' "$RUN_DIR" >.ralph/current
+# The roadmap says it once, for every feature.
+if [[ ${RALPH_IN_ROADMAP:-} != 1 ]]; then
+  warning=$(node "$NOTIFIER_TOOL")
+  [[ -z $warning ]] || log "aviso: $warning"
+fi
 phases=$(node "$DOCUMENT_TOOL" "$(doc_file)") || die "não consegui ler as fases do documento."
 event run --arg doc "$DOC" --argjson max "$MAX_ATTEMPTS" --argjson phases "$phases" \
   '{doc: $doc, maxAttempts: $max, phases: $phases}'

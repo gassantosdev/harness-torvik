@@ -29,7 +29,7 @@ describe('painel', () => {
         ' 50%',
         '✅  1  alfa',
         '❌  2  beta',
-        '❌ O roadmap terminou com pendências.',
+        '❌ beta: a fase 1 falhou 1 vezes. O código ficou guardado.\nRode `vik run` para continuar de onde parou.',
       );
 
       repository.git('switch', '-q', 'main');
@@ -48,6 +48,27 @@ describe('painel', () => {
         '✅  Fase 1 · Tentativa 2 · Aprovada',
         '✅ Roadmap concluído.',
       );
+    }));
+
+  it('roadmap parado pelo usuário guarda o motivo, e mais de uma falha não culpa a última', () =>
+    withRepository(roadmapOf([['alfa', '—'], ['beta', '—']]), (repository) => {
+      repository.roadmap({ FAKE_MODE: 'quota' });
+      includes(repository.panel(), '❌ alfa: ', 'Rode `vik run` para continuar de onde parou.');
+      repository.git('switch', '-q', 'main');
+      repository.roadmap({ FAKE_MODE: 'red', RALPH_MAX_ATTEMPTS: '1' });
+      includes(repository.panel(), '❌ Mais de uma funcionalidade falhou.');
+    }));
+
+  it('avisa quando não há para onde notificar', () =>
+    withRepository({ ...phases(), '.gitignore': '.env.local\n' }, (repository) => {
+      const warning = /sem notificação: defina RALPH_WEBHOOK_URL/;
+      const env = { RALPH_NOTIFY_CMD: undefined };
+      assert.match(repository.loop(env).output, warning);
+      repository.write('.env.local', 'RALPH_WEBHOOK_URL=http://127.0.0.1:9\n');
+      repository.git('switch', '-q', 'main');
+      repository.write('.harness/phases.md', '## Fase 1: outra\n');
+      assert.doesNotMatch(repository.loop(env).output, warning);
+      assert.doesNotMatch(repository.loop().output, warning);
     }));
 
   it('sem o banco saber do que está no Git, a lista ainda sai completa', () =>

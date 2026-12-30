@@ -43,6 +43,10 @@ Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma 
 
 Se a execução parar por falha, limite semanal, `vik stop` ou computador desligado, rode `vik run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `vik run --restart`.
 
+### Notificação
+
+Cada fase entregue, o fim e a falha geram um aviso para um webhook, como o do n8n. Defina `RALPH_WEBHOOK_URL` e, se houver, `RALPH_WEBHOOK_KEY` no `.env.local` do projeto, fora do Git. Sem o endereço, a execução segue e o painel avisa.
+
 ### Cota
 
 Quando a cota de 5 horas acaba, a execução espera a renovação e continua sozinha da etapa interrompida. O painel mostra a hora da volta, e `vik stop` funciona durante a espera. No limite semanal, ela salva tudo, avisa a data e encerra. A espera máxima e o uso que antecipa a pausa ficam em `onQuota`, no `torvik.config.json`.

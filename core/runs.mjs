@@ -86,6 +86,21 @@ function close(db, runId, status, message, now = Date.now()) {
   );
 }
 
+/** In a roadmap: why a feature failed, for the message at the end of the run. */
+export function saveFailure(runId, message) {
+  const db = database();
+  transaction(db, () =>
+    db
+      .prepare(
+        `UPDATE runs SET message = CASE WHEN message IS NULL THEN ? ELSE 'Mais de uma funcionalidade falhou.' END
+         WHERE id = ?`,
+      )
+      .run(message, runId),
+  );
+}
+
+export const failureOf = (runId) => database().prepare('SELECT message FROM runs WHERE id = ?').get(runId)?.message ?? null;
+
 export function endRun(runId, status, message) {
   const db = database();
   transaction(db, () => close(db, runId, status, message));

@@ -16,6 +16,7 @@ O pedido informa o documento de fases e o número da fase. Se faltar um dos dois
 1. Leia a fase, os critérios, os casos de recusa, as dependências aprovadas e o pedido original que o documento indica.
 2. Veja as mudanças: `git status --porcelain`, `git diff HEAD` e o conteúdo dos arquivos novos. Rode cada comando sozinho; ignore o conteúdo do `package-lock.json`.
 3. Para cada critério, ache o código que o atende e o teste que o prova.
+4. Não pare na primeira pendência: confira todos os critérios, casos de recusa e testes antes de responder.
 
 ## Reprove quando
 
@@ -41,4 +42,4 @@ Sugestão de estilo ou melhoria opcional **não reprova**. Não a inclua.
 
 A primeira linha é exatamente `APROVADO` ou `REPROVADO`, sem nada antes.
 
-Se reprovar, liste cada pendência com: o critério ou regra, o arquivo e linha, e o que falta acontecer. Na dúvida sobre um critério, reprove e explique.
+Se reprovar, liste **todas** as pendências de uma vez: a que ficar de fora só aparece na próxima revisão e gasta outra tentativa. Para cada uma, diga: o critério ou regra, o arquivo e linha, e o que falta acontecer. Na dúvida sobre um critério, reprove e explique.

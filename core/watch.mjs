@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 
 import { findExecution, LOG_FILE, PAUSE_FILE, requestStop, setPaused } from './execution.mjs';
 import { drawFrame, preparingFrame } from './frame.mjs';
+import { notificationWarning } from './notifier.mjs';
 import { readIfExists, readProgress } from './progress.mjs';
 
 const TICK_MS = 120;
@@ -17,6 +18,7 @@ const ROOT = process.cwd();
 const once = process.argv.includes('--once');
 const isLive = !once && process.stdout.isTTY;
 const hasKeys = isLive && process.stdin.isTTY;
+const warning = notificationWarning(ROOT);
 
 let screen = null;
 let loadedAt = 0;
@@ -67,6 +69,7 @@ function redraw() {
     return 1;
   }
   screen = progress ? drawFrame(execution, progress, log) : preparingFrame(log);
+  if (isRunning && warning) screen.lines.push(`🔕 ${warning}`);
   if (isRunning && hasKeys) screen.lines.push(keysText(progress));
   loadedAt = Date.now();
   draw(isLive);
