@@ -23,7 +23,12 @@ const run = (command, args) =>
 const status = run('git', ['status', '--porcelain']);
 if (status.status === 0 && status.stdout.trim() === '') process.exit(0);
 
-const failures = checks.flatMap((command) => {
+const hasChangeIn = (paths) =>
+  paths.length === 0 ||
+  run('git', ['--literal-pathspecs', 'status', '--porcelain', '--', ...paths]).stdout.trim() !== '';
+
+const failures = checks.flatMap(({ run: command, paths }) => {
+  if (!hasChangeIn(paths)) return [];
   const result = run('bash', ['-o', 'pipefail', '-c', command]);
   if (result.status === 0) return [];
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trimEnd().split('\n');

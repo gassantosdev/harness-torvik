@@ -6,6 +6,7 @@ Você implementa **uma fase** de um documento de fases, sem ninguém acompanhand
 2. Leia o código citado na referência antes de escrever.
 3. Para cada tarefa, escreva o teste, veja-o falhar e só então implemente. Em atualização de versão, o teste de comportamento passa antes e continua passando depois.
 4. Rode as checagens da fase, cada comando sozinho. Chame o sub-agente `torvik-test-runner` para as checagens do projeto.
+5. Rode os `Evals aprovados` da fase, se houver, só depois das checagens verdes. Não rode outros: eles gastam dinheiro.
 
 ## Dependências
 
@@ -38,7 +39,7 @@ Curta, em português, sem dado pessoal nem segredo. Ela vai para a descrição d
 O que a fase exige para funcionar: libs, migrations, variáveis, outras fases.
 
 #### Pontos de atenção
-Em itens: suposições que você adotou (na dúvida, a opção mais restritiva), diferenças em relação ao design, o que revisar à mão e riscos.
+Em itens: suposições que você adotou (na dúvida, a opção mais restritiva), diferenças em relação ao design, o que revisar à mão, riscos e cada falha de eval rodado, dizendo se era esperada.
 
 ## Acompanhamento
 

@@ -6,7 +6,7 @@
 //   node core/rules.mjs settings   JSON for --settings
 //   node core/rules.mjs agents     JSON for --agents
 //   node core/rules.mjs prompt     instructions of the session that implements
-//   node core/rules.mjs checks     JSON list of the commands of every phase
+//   node core/rules.mjs checks     JSON list of the checks of every phase: run and paths
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -36,7 +36,13 @@ function readSettings({ checks }) {
 
 /** The commands the test runner is told to run. */
 function describeChecks(checks) {
-  const commandsOf = (list) => list.map(({ run }, index) => `${index + 1}. \`${run}\``).join('\n');
+  const commandsOf = (list) => 
+    list
+      .map(({ run, paths = [] }, index) => {
+        const condition = paths.length > 0 ? ` (só se houver mudança em ${paths.join(', ')})` : '';
+        return `${index + 1}. \`${run}\`${condition}`;
+      })
+      .join('\n');
   const always = checks.filter(({ when }) => !when);
   const last = checks.filter(({ when }) => when);
   return [
@@ -73,7 +79,7 @@ const readAgents = (config) =>
   );
 
 const readPhaseChecks = ({ checks }) =>
-  checks.filter(({ when }) => !when).map(({ run }) => run);
+  checks.filter(({ when }) => !when).map(({ run, paths = [] }) => ({ run, paths }));
 
 const readers = {
   settings: readSettings,

@@ -46,6 +46,7 @@ DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
 ISOLATION_TOOL=$HARNESS/core/isolation.mjs
+LOCAL_ENV_TOOL=$HARNESS/core/local-env.mjs
 NOTIFY_CMD=${RALPH_NOTIFY_CMD-$HARNESS/notify/webhook.sh}
 # Errors that would hit every feature of a roadmap: quota, budget, install.
 FATAL=0
@@ -175,11 +176,12 @@ ROADMAP=$RALPH_ROADMAP
 MAX_COST=$RALPH_MAX_COST
 [[ $RALPH_OPEN_PR != 1 ]] || OPEN_PR=1
 mapfile -t SETUP < <(node "$CONFIG_TOOL" setup)
-# Three items per check: name, when (always or last-phase) and command.
+# Four items per check: name, when (always or last-phase), paths (JSON) and command.
 mapfile -t CHECKS < <(node "$CONFIG_TOOL" checks)
 # Read once: the hooks and the guards use this copy, not the file.
 PROTECT=$(node "$CONFIG_TOOL" protect) || fatal "não consegui ler as proteções do projeto."
 mapfile -t PROTECTED_PATHS < <(jq -r '.paths[]' <<<"$PROTECT")
+mapfile -t APPEND_ONLY < <(jq -r '.appendOnly[]' <<<"$PROTECT")
 mapfile -t BLANK_ENV < <(jq -r '.blankEnv[]' <<<"$PROTECT")
 
 # Headless mode silently ignores an invalid settings file, hooks included.
@@ -341,6 +343,8 @@ run_setup() {
   # A changed file would end up in the commit of the first phase.
   [[ -z $(git status --porcelain) ]] || fatal "o setup alterou arquivos do projeto. Commite ou ignore esses arquivos."
 }
+# Before the setup, which may already write to the database.
+problem=$(node "$LOCAL_ENV_TOOL" 2>&1) || fatal "$problem. Confira protect.localEnv."
 mkdir -p .ralph
 sync_dependencies
 run_setup
@@ -367,6 +371,12 @@ listed_deps() {
 }
 
 # --- guards -------------------------------------------------------------------
+
+# Evals cost money: only the ones the phase approves, as `npm run eval:<name>`.
+approved_evals() {
+  phase_section "$1" | grep '^Evals aprovados:' |
+    grep -oE '`npm run eval(:[a-z0-9:-]+)?( -- [a-zA-Z0-9=, -]+)?`' | tr -d '`' || true
+}
 
 harness_hash() {
   {
@@ -406,6 +416,10 @@ check_guards() {
     die "dependências: ${violations:-não consegui ler o package.json}."
   if git status --porcelain --untracked-files=no -- supabase/migrations prisma/migrations | grep -qE '^.?[MDR]'; then
     die "uma migration existente foi alterada. Crie uma nova."
+  fi
+  if ((${#APPEND_ONLY[@]} > 0)) &&
+    git --literal-pathspecs status --porcelain --untracked-files=no -- "${APPEND_ONLY[@]}" | grep -qE '^.?[MDR]'; then
+    die "um arquivo existente de protect.appendOnly foi alterado."
   fi
   undo_instruction_changes
 }
@@ -498,6 +512,24 @@ record_delivery() {
     die "não consegui registrar a entrega da fase $phase."
 }
 
+# has_change_in <when> <paths as JSON>: no path means always. A check of the
+# last phase looks at the whole branch.
+has_change_in() {
+  local -a paths
+  mapfile -t paths < <(jq -r '.[]' <<<"$2")
+  ((${#paths[@]} > 0)) || return 0
+  [[ -z $(git --literal-pathspecs status --porcelain -- "${paths[@]}") ]] || return 0
+  [[ $1 == last-phase ]] && ! git --literal-pathspecs diff --quiet "$BASE_BRANCH...HEAD" -- "${paths[@]}"
+}
+
+# should_check <phase> <when> <paths as JSON> <command>
+should_check() {
+  # A phase may ask for a check by citing its command.
+  ! grep -qF -- "$4" <<<"$(phase_section "$1")" || return 0
+  [[ $2 == always ]] || is_last_phase "$1" || return 1
+  has_change_in "$2" "$3"
+}
+
 run_checks() {
   local phase=$1 report=$2 failed=0 i command
   : >"$report"
@@ -521,11 +553,9 @@ run_checks() {
     check dependencias 'npm ls e npm ci --dry-run' check_dependencies
   fi
   check libs-sem-uso 'libs sem uso' node "$DEPS_TOOL" unused "$RUN_DIR/unused-before.txt"
-  for ((i = 0; i < ${#CHECKS[@]}; i += 3)); do
-    command=${CHECKS[i + 2]}
-    # A phase may ask for a check of the last one by citing its command.
-    if [[ ${CHECKS[i + 1]} == always ]] || is_last_phase "$phase" ||
-      grep -qF -- "$command" <<<"$(phase_section "$phase")"; then
+  for ((i = 0; i < ${#CHECKS[@]}; i += 4)); do
+    command=${CHECKS[i + 3]}
+    if should_check "$phase" "${CHECKS[i + 1]}" "${CHECKS[i + 2]}" "$command"; then
       check "${CHECKS[i]}" "$command" run_command "$command"
     fi
   done
@@ -550,7 +580,7 @@ phase_done() {
 }
 
 run_phase() {
-  local n=$1 attempt feedback='' prompt result verdict recorded
+  local n=$1 attempt feedback='' prompt result verdict recorded command
   local -a allowed
   PHASE_N=$n
   DEPS=$(listed_deps "$n" aprovadas)
@@ -558,8 +588,11 @@ run_phase() {
   allowed=()
   [[ -z $DEPS ]] || allowed+=('Bash(npm install:*)')
   [[ -z $REMOVABLE ]] || allowed+=('Bash(npm uninstall:*)')
+  while read -r command; do
+    [[ -z $command ]] || allowed+=("Bash($command:*)")
+  done <<<"$(approved_evals "$n")"
 
-  node "$DEPS_TOOL" snapshot package.json >"$RUN_DIR/deps-before.txt" || die "não consegui ler o package.json."
+  node "$DEPS_TOOL" snapshot >"$RUN_DIR/deps-before.txt" || die "não consegui ler o package.json."
   node "$DEPS_TOOL" list-unused >"$RUN_DIR/unused-before.txt" || die "não consegui listar as libs sem uso."
   HARNESS_HASH=$(harness_hash)
   PROTECTED_HASH=$(protected_hash)
@@ -664,8 +697,8 @@ describe_branch() {
   title=$(grep -m1 '^# ' "$(doc_file)" | sed -E 's/^# (Fases: )?//')
   PR_TITLE="feat: ${title:-$(basename "$DOC" .md)}"
 
-  new_deps=$(comm -13 <(git show "$BASE_BRANCH:package.json" 2>/dev/null | node "$DEPS_TOOL" snapshot | sort) \
-    <(node "$DEPS_TOOL" snapshot package.json | sort))
+  new_deps=$(comm -13 <(node "$DEPS_TOOL" snapshot "$BASE_BRANCH" | sort) \
+    <(node "$DEPS_TOOL" snapshot | sort) | sed -E 's/^package\.json //; s/\t/ /')
   migrations=$(git diff --name-only --diff-filter=A "$BASE_BRANCH...HEAD" -- supabase/migrations prisma/migrations | awk -F/ '{print $3}' | sort -u)
   variables=$(git diff "$BASE_BRANCH...HEAD" -- .env.example | sed -nE 's/^\+([A-Z][A-Z0-9_]*)=.*/\1/p')
 
@@ -749,10 +782,10 @@ done
 
 # The last phase came from an earlier run: its checks run again on the final code.
 if ((LAST_CHECKS_DONE == 0)); then
-  for ((i = 0; i < ${#CHECKS[@]}; i += 3)); do
-    [[ ${CHECKS[i + 1]} == last-phase ]] || continue
+  for ((i = 0; i < ${#CHECKS[@]}; i += 4)); do
+    [[ ${CHECKS[i + 1]} == last-phase ]] && has_change_in last-phase "${CHECKS[i + 2]}" || continue
     log "Checagem final: ${CHECKS[i]}."
-    run_command "${CHECKS[i + 2]}" >>"$RUN_DIR/checagens-finais.log" 2>&1 ||
+    run_command "${CHECKS[i + 3]}" >>"$RUN_DIR/checagens-finais.log" 2>&1 ||
       die "a checagem ${CHECKS[i]} falhou no fim. Nenhum PR foi aberto."
   done
 fi

@@ -10,7 +10,7 @@ const IS_LOOP = process.env.RALPH_LOOP === '1';
 const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const APPROVED_DEPS = parseList(process.env.RALPH_DEPS);
 const REMOVABLE_DEPS = parseList(process.env.RALPH_DEPS_REMOVE);
-const GENERATED_DIRS = ['coverage', '.next', 'test-results', 'playwright-report'];
+const GENERATED_DIRS = ['dist', 'coverage', '.next', 'test-results', 'playwright-report'];
 // The harness tests and the design are protected too: the loop must not change
 // its own grade nor the reference it is compared with.
 const HARNESS_PATHS = [
@@ -27,11 +27,16 @@ function block(reason) {
   process.exit(2);
 }
 
+/** New files may be added there, but the ones in Git stay as they are. */
+const APPEND_ONLY = ['prisma/migrations', 'supabase/migrations'];
+
 /** What torvik.config.json adds to the rules below, as read when the loop started. */
 function readProtection() {
-  const { paths = [], commands = [] } = JSON.parse(process.env.RALPH_PROTECT || '{}');
+  const { paths = [], appendOnly = [], commands = [] } = JSON.parse(process.env.RALPH_PROTECT || '{}');
+  const clean = (entry) => path.normalize(entry).replace(/\/+$/, '');
   return {
-    paths: paths.map((entry) => path.normalize(entry).replace(/\/+$/, '')),
+    paths: paths.map(clean),
+    appendOnly: [...APPEND_ONLY, ...appendOnly.map(clean)],
     commands: commands.map((entry) => entry.trim().split(/\s+/)),
   };
 }
@@ -54,6 +59,14 @@ function isProtectedPath(relativePath) {
 const isInside = (relativePath, entry) =>
   entry === '.' || relativePath === entry || relativePath.startsWith(`${entry}/`);
 
+function isTracked(relativePath) {
+  const files = execFileSync('git', ['--literal-pathspecs', 'ls-files', '--', relativePath], {
+    cwd: PROJECT_DIR,
+    encoding: 'utf8',
+  });
+  return files.trim() !== '';
+}
+
 function checkFile(toolName, filePath, protection) {
   if (!filePath) return;
   if (isSecretFile(filePath)) block('o arquivo .env não pode ser lido nem alterado.');
@@ -67,6 +80,13 @@ function checkFile(toolName, filePath, protection) {
   }
   const entry = isWrite && protection.paths.find((item) => isInside(relativePath, item));
   if (entry) block(`${entry} é protegido pela configuração do projeto.`);
+  if (
+    isWrite &&
+    protection.appendOnly.some((item) => isInside(relativePath, item)) &&
+    isTracked(relativePath)
+  ) {
+    block(`${relativePath} já existe e não pode mudar. Crie um arquivo novo.`);
+  }
 }
 
 function currentBranch() {
@@ -195,7 +215,7 @@ function checkCommand(command, protection) {
   if (/(^|[\s/='"<>])\.env(?!\.example)(\.[\w-]+)?(?=$|[\s'";|&<>)*])/m.test(withoutEnvFileFlag)) {
     block('o .env não pode ser lido, exibido nem alterado.');
   }
-  if (/\bpsql\b/.test(text) && /\b(drop\s+(table|database|schema)|truncate|delete\s+from)\b/i.test(text)) {
+  if (/\b(psql|db\s+execute)\b/.test(text) && /\b(drop\s+(table|database|schema)|truncate|delete\s+from)\b/i.test(text)) {
     block('apagar dados, tabela, schema ou banco.');
   }
 
@@ -211,7 +231,14 @@ function checkCommand(command, protection) {
     if (/^(?:\S+=\S*\s+)*(?:npx\s+(?:-\S+\s+)*)?vercel\b(?!\s+(ls|list|inspect|logs|whoami|--version)\b)/.test(segment)) {
       block('deploy e configuração da Vercel são feitos pelo usuário.');
     }
-    if (/^(printenv\b|env$)/.test(segment)) {
+    if (/\bprisma\b.*\bmigrate\s+reset\b/.test(segment)) block('prisma migrate reset apaga o banco.');
+    if (/\bprisma\b.*\bdb\s+push\b.*(--accept-data-loss|--force-reset)/.test(segment)) {
+      block('prisma db push com perda de dados.');
+    }
+    if (/\bdocker[\s-]compose\b.*\bdown\b.*(\s-\w*v\b|--volumes\b)/.test(segment)) {
+      block('docker compose down -v apaga os volumes.');
+    }
+    if (/^(printenv\b|env$)/.test(segment) || /\bdocker[\s-]compose\b.*\bconfig\b/.test(segment)) {
       block('o comando exibe variáveis de ambiente.');
     }
     if (/\bgh\s+pr\s+merge\b/.test(segment)) block('merge de PR.');

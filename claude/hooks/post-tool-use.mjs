@@ -11,10 +11,13 @@ if (!filePath) process.exit(0);
 
 const relativePath = path.relative(PROJECT_DIR, path.resolve(PROJECT_DIR, filePath));
 if (!/^(?!\.).+\.tsx?$/.test(relativePath)) process.exit(0);
+const linter = ['eslint', 'oxlint'].find((name) =>
+  existsSync(path.join(PROJECT_DIR, 'node_modules/.bin', name)),
+);
 // A deleted file or a fresh clone has nothing to lint with.
-if (!existsSync(filePath) || !existsSync(path.join(PROJECT_DIR, 'node_modules/.bin/eslint'))) process.exit(0);
+if (!existsSync(filePath) || !linter) process.exit(0);
 
-const lint = spawnSync('npx', ['--no-install', 'eslint', relativePath], {
+const lint = spawnSync('npx', ['--no-install', linter, relativePath], {
   cwd: PROJECT_DIR,
   encoding: 'utf8',
 });
