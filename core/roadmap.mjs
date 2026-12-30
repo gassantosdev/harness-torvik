@@ -14,7 +14,6 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -27,7 +26,6 @@ const LOOP = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   'loop.sh',
 );
-const ACTIVE = '.ralph/roadmap-active';
 /** The features of this execution, for the panel. */
 const STATE = '.ralph/roadmap-run.json';
 /** Phases committed by the loop, written by loop.sh. */
@@ -259,8 +257,6 @@ function runRoadmap(roadmap, extraArgs) {
   let stopped = false;
 
   mkdirSync('.ralph', { recursive: true });
-  writeFileSync(ACTIVE, roadmap);
-  rmSync('.ralph/pause', { force: true });
   const state = createState(roadmap, rows, base);
   const saveState = (row, changes) => {
     const feature = state.features.find(({ doc }) => doc === row.doc);
@@ -268,89 +264,85 @@ function runRoadmap(roadmap, extraArgs) {
     writeFileSync(STATE, JSON.stringify(state));
   };
   writeFileSync(STATE, JSON.stringify(state));
-  try {
-    for (const row of rows) {
-      const info = inspect(row, base);
-      if (info.state === 'merged' || info.state === 'delivered') {
-        delivered.add(row.number);
-        if (info.state === 'delivered') {
-          tip = info.branch;
-          unmerged.set(row.number, info.branch);
-        }
-        console.log(`[roadmap] ${row.name}: já entregue, pulando.`);
-        continue;
+  for (const row of rows) {
+    const info = inspect(row, base);
+    if (info.state === 'merged' || info.state === 'delivered') {
+      delivered.add(row.number);
+      if (info.state === 'delivered') {
+        tip = info.branch;
+        unmerged.set(row.number, info.branch);
       }
-      if (row.deps.some((dep) => !delivered.has(dep))) {
-        blocked.add(row.number);
-        saveState(row, { status: 'blocked' });
-        console.log(
-          `[roadmap] ${row.name}: bloqueada, depende de ${row.deps.join(', ')}.`,
-        );
-        continue;
-      }
-
-      // A resumed branch keeps the parent it was created from.
-      const parent =
-        (info.branch &&
-          tryGit(
-            'config',
-            '--get',
-            `branch.${info.branch}.ralphBase`,
-          )?.trim()) ||
-        chooseParent(
-          tip,
-          row.deps.map((dep) => unmerged.get(dep)).filter(Boolean),
-        );
-      if (!parent) {
-        blocked.add(row.number);
-        console.log(
-          `[roadmap] ${row.name}: faça o merge das dependências antes.`,
-        );
-        continue;
-      }
-      console.log(
-        `[roadmap] ${row.number}/${rows.length} ${row.name}: a partir de ${parent}.`,
-      );
-      saveState(row, { status: 'running', startedAt: Date.now() / 1000 });
-      const result = spawnSync('bash', [LOOP, row.doc, ...extraArgs], {
-        stdio: 'inherit',
-        env: {
-          ...process.env,
-          RALPH_IN_ROADMAP: '1',
-          RALPH_BASE_BRANCH: parent,
-          RALPH_BRANCH: 'base',
-          RALPH_ROADMAP: roadmap,
-          RALPH_BUDGET_ID: budgetId,
-          RALPH_ROADMAP_STATE: STATE,
-        },
-      });
-
-      saveState(row, {
-        status: result.status === 0 ? 'done' : 'failed',
-        done: tasksDone(row, git('branch', '--show-current').trim()),
-        endedAt: Date.now() / 1000,
-      });
-      if (result.status === 0) {
-        delivered.add(row.number);
-        tip = git('branch', '--show-current').trim();
-        unmerged.set(row.number, tip);
-        continue;
-      }
-      failed.add(row.number);
-      // Keeps the unfinished work without mixing it with the next feature.
-      if (git('status', '--porcelain').trim() !== '') {
-        git('stash', 'push', '-u', '-m', `ralph: falha em ${row.name}`);
-        console.log(
-          `[roadmap] ${row.name}: trabalho incompleto guardado em "git stash list".`,
-        );
-      }
-      if (result.status === FATAL || result.signal) {
-        stopped = true;
-        break;
-      }
+      console.log(`[roadmap] ${row.name}: já entregue, pulando.`);
+      continue;
     }
-  } finally {
-    rmSync(ACTIVE, { force: true });
+    if (row.deps.some((dep) => !delivered.has(dep))) {
+      blocked.add(row.number);
+      saveState(row, { status: 'blocked' });
+      console.log(
+        `[roadmap] ${row.name}: bloqueada, depende de ${row.deps.join(', ')}.`,
+      );
+      continue;
+    }
+
+    // A resumed branch keeps the parent it was created from.
+    const parent =
+      (info.branch &&
+        tryGit(
+          'config',
+          '--get',
+          `branch.${info.branch}.ralphBase`,
+        )?.trim()) ||
+      chooseParent(
+        tip,
+        row.deps.map((dep) => unmerged.get(dep)).filter(Boolean),
+      );
+    if (!parent) {
+      blocked.add(row.number);
+      console.log(
+        `[roadmap] ${row.name}: faça o merge das dependências antes.`,
+      );
+      continue;
+    }
+    console.log(
+      `[roadmap] ${row.number}/${rows.length} ${row.name}: a partir de ${parent}.`,
+    );
+    saveState(row, { status: 'running', startedAt: Date.now() / 1000 });
+    const result = spawnSync('bash', [LOOP, row.doc, ...extraArgs], {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        RALPH_IN_ROADMAP: '1',
+        RALPH_BASE_BRANCH: parent,
+        RALPH_BRANCH: 'base',
+        RALPH_ROADMAP: roadmap,
+        RALPH_BUDGET_ID: budgetId,
+        RALPH_ROADMAP_STATE: STATE,
+      },
+    });
+
+    saveState(row, {
+      status: result.status === 0 ? 'done' : 'failed',
+      done: tasksDone(row, git('branch', '--show-current').trim()),
+      endedAt: Date.now() / 1000,
+    });
+    if (result.status === 0) {
+      delivered.add(row.number);
+      tip = git('branch', '--show-current').trim();
+      unmerged.set(row.number, tip);
+      continue;
+    }
+    failed.add(row.number);
+    // Keeps the unfinished work without mixing it with the next feature.
+    if (git('status', '--porcelain').trim() !== '') {
+      git('stash', 'push', '-u', '-m', `ralph: falha em ${row.name}`);
+      console.log(
+        `[roadmap] ${row.name}: trabalho incompleto guardado em "git stash list".`,
+      );
+    }
+    if (result.status === FATAL || result.signal) {
+      stopped = true;
+      break;
+    }
   }
 
   console.log(`\n${statusTable(roadmap, rows, base, { failed, blocked })}`);

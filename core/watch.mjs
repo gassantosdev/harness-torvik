@@ -1,23 +1,18 @@
 // Live panel of the Ralph Loop. Reads what loop.sh writes in .ralph/.
 //
-// Usage: node core/watch.mjs [--once] [--costs] [--run <dir>]
-//   (default)  redraws until the run ends
+// Usage: node core/watch.mjs [--once] [--costs] [--summary] [--run <dir>]
+//   (default)  redraws until the execution ends
 //   --once     draws one frame
 //   --costs    prints the cost per phase and the total
-// Started by loop.sh, it also takes keys: p pauses, q stops the harness.
-import {
-  existsSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+//   --summary  prints one line of JSON, for `vik ps`
+// It only reads: closing it does not stop the execution. Keys: p, s and q.
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ReadStream } from 'node:tty';
+
+import { findExecution, LOG_FILE, PAUSE_FILE, requestStop, setPaused } from './execution.mjs';
 
 const VERSION = '1.0.0';
 const AUTHOR = 'Gleydson Santos';
-const PAUSE_FILE = '.ralph/pause';
 const TICK_MS = 120;
 const RELOAD_MS = 1000;
 const WIDTH = 74;
@@ -43,7 +38,11 @@ const args = process.argv.slice(2);
 const once = args.includes('--once');
 const onlyCosts = args.includes('--costs');
 const runArg = args.includes('--run') ? args[args.indexOf('--run') + 1] : null;
-const ownPanel = process.env.RALPH_PANEL === '1';
+const onlySummary = args.includes('--summary');
+const isLive = !once && !onlyCosts && !onlySummary && process.stdout.isTTY;
+const hasKeys = isLive && process.stdin.isTTY;
+const ROOT = process.cwd();
+const PREPARING_LINES = 8;
 
 function readText(file) {
   return existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -430,6 +429,38 @@ function sessionText(run, phase) {
   return `${duration(seconds)} · ${usd == null ? 'US$ - (sai no fim da sessão)' : money(usd)}`;
 }
 
+/** What the keys do now. */
+function keysText(run) {
+  if (isStopping) return 'Parando...';
+  if (isConfirmingStop) return 'Parar a execução? [s] sim    [qualquer outra tecla] não';
+  const waiting = existsSync(PAUSE_FILE);
+  const notice = waiting && !run?.paused ? '    ⏸ vai pausar antes da próxima etapa' : '';
+  return `[p] ${waiting ? 'continuar' : 'pausar'}    [s] parar    [q] fechar o painel${notice}`;
+}
+
+/** Before the first phase: installing libs or running the setup. */
+function preparingFrame() {
+  const lines = readText(LOG_FILE).trimEnd().split('\n').slice(-PREPARING_LINES);
+  return { lines: [`🚀 Harness Torvik v${VERSION}`, rule, ...lines, rule, 'Preparando...'], spinnerAt: lines.length + 3 };
+}
+
+/** For `vik ps`: the columns of one project. */
+function summaryOf(run) {
+  const tasks = tasksOf(run);
+  const { features } = featuresOf(run, tasks);
+  const sum = (key) => features.reduce((total, feature) => total + (feature[key] ?? 0), 0);
+  const phase = run.phases.find(({ n }) => n === run.current) ?? run.phases.at(0);
+  const running = Object.entries(run.checks[phase?.n] ?? {}).find(([, status]) => status === 'run')?.[0];
+  const activity = { undefined: 'implementando', revisor: 'revisando' }[running] ?? 'conferindo';
+  const total = sum('total');
+  return {
+    feature: features.find(({ current }) => current).name,
+    phase: `fase ${run.phases.indexOf(phase) + 1} de ${run.phases.length}`,
+    status: run.end ? 'entre etapas' : run.paused ? 'pausado' : activity,
+    percent: total > 0 ? `${Math.round((sum('done') / total) * 100)}%` : '-',
+  };
+}
+
 /** The screen, except the spinner line, which is filled on every redraw. */
 function frame(run) {
   const tasks = tasksOf(run);
@@ -502,12 +533,6 @@ function frame(run) {
     rule,
   );
   if (run.end) lines.push(...costTable(run.doc));
-  else if (ownPanel) {
-    const waiting = existsSync(PAUSE_FILE);
-    lines.push(
-      `[p] ${waiting ? 'continuar' : 'pausar'}    [q] sair${waiting && !run.paused ? '    ⏸ vai pausar antes da próxima etapa' : ''}`,
-    );
-  }
   return { lines, spinnerAt: run.end || run.paused ? null : spinnerAt };
 }
 
@@ -515,6 +540,8 @@ let screen = null;
 let loadedAt = 0;
 let step = 0;
 let drawn = false;
+let isConfirmingStop = false;
+let isStopping = false;
 
 function draw(clear) {
   const width = process.stdout.columns || 100;
@@ -534,78 +561,99 @@ function draw(clear) {
   process.stdout.write(`${start}${text}\n${clear ? '\x1b[J' : ''}`);
 }
 
-/** Reads the files at most once a second; the spinner turns in between. */
-function tick(force = false) {
-  step += 1;
-  const live = !once && process.stdout.isTTY;
-  if (!force && screen && Date.now() - loadedAt < RELOAD_MS) {
-    draw(live);
-    return true;
-  }
+/** The run of this execution, or null while it is still being prepared. */
+function readCurrentRun(execution) {
   const runDir = currentRunDir();
   const run = runDir ? loadRun(runDir) : null;
-  if (!run?.startedAt) {
-    console.log('Nenhuma execução do Ralph Loop encontrada em .ralph/.');
-    return false;
+  if (!run?.startedAt) return null;
+  if (!execution || runArg) return run;
+  if (run.startedAt < execution.startedAt) return null;
+  if (!execution.isRunning && !run.end) {
+    // Killed, or the machine was turned off: nobody recorded the end.
+    const last = readJsonLines(path.join(runDir, 'events.jsonl')).at(-1);
+    run.end = { status: 'failure', message: 'A execução foi interrompida.', t: last.t };
+  }
+  return run;
+}
+
+/** Draws one screen. Returns the exit code, or null to keep going. */
+function redraw() {
+  const execution = findExecution(ROOT);
+  const run = readCurrentRun(execution);
+  if (onlySummary) {
+    const preparing = { feature: '-', phase: '-', status: 'preparando', percent: '-' };
+    console.log(JSON.stringify(run ? summaryOf(run) : preparing));
+    return 0;
+  }
+  if (!run && !execution?.isRunning) {
+    if (!execution) {
+      console.log('Nenhuma execução encontrada neste projeto. Use `vik run` para começar.');
+      return 1;
+    }
+    console.log(`A execução parou antes da primeira fase:\n${readText(LOG_FILE).trimEnd()}`);
+    return 1;
   }
   if (onlyCosts) {
     console.log(costTable(run.doc).join('\n'));
-    return false;
+    return 0;
   }
-  screen = frame(run);
+  screen = run ? frame(run) : preparingFrame();
+  const goesOn = execution ? execution.isRunning : !run.end;
+  if (goesOn && hasKeys) screen.lines.push(keysText(run));
   loadedAt = Date.now();
-  draw(live);
-  // Watching a roadmap from another terminal: the next feature is another run.
-  const moreRuns = !runArg && existsSync('.ralph/roadmap-active');
-  return !once && (!run.end || moreRuns);
+  draw(isLive);
+  if (goesOn && !once) return null;
+  return run?.end?.status === 'failure' ? 1 : 0;
 }
 
-/**
- * Keys of the panel. Raw mode turns off the terminal's own Ctrl+C, so both it
- * and `q` send the same signal to the whole process group.
- */
-function listenKeys() {
-  let input;
-  try {
-    input = new ReadStream(openSync('/dev/tty', 'r'));
-    input.setRawMode(true);
-  } catch {
-    return () => {};
-  }
-  input.on('data', (data) => {
-    const key = String(data).toLowerCase();
-    if (key === 'q' || key === '\x03') process.kill(0, 'SIGINT');
-    else if (key === 'p') {
-      if (existsSync(PAUSE_FILE)) rmSync(PAUSE_FILE, { force: true });
-      else writeFileSync(PAUSE_FILE, '');
-      tick(true);
+/** Reads the files at most once a second; the spinner turns in between. */
+function tick() {
+  step += 1;
+  if (!screen || Date.now() - loadedAt >= RELOAD_MS) return redraw();
+  draw(isLive);
+  return null;
+}
+
+let timer = null;
+function leave(code) {
+  clearInterval(timer);
+  if (hasKeys) process.stdin.setRawMode(false);
+  process.stdin.pause();
+  process.exitCode = code;
+}
+
+/** Raw mode turns off the terminal's own Ctrl+C: here it only closes the panel. */
+function onKey(data) {
+  const key = String(data).toLowerCase();
+  if (isConfirmingStop) {
+    isConfirmingStop = false;
+    const execution = findExecution(ROOT);
+    if (key === 's' && execution?.isRunning) {
+      isStopping = true;
+      requestStop(execution);
     }
-  });
-  return () => {
-    input.setRawMode(false);
-    input.destroy();
-  };
+  } else if (key === 'q' || key === '\x03') {
+    leave(0);
+    console.log('A execução continua. Use `vik watch` para reabrir e `vik stop` para parar.');
+    return;
+  } else if (key === 'p') setPaused(ROOT, !existsSync(PAUSE_FILE));
+  else if (key === 's') isConfirmingStop = !isStopping;
+  const code = redraw();
+  if (code !== null) leave(code);
 }
 
-let stopKeys = () => {};
-// Started by loop.sh: it must outlive Ctrl+C to draw how the run ended.
-if (ownPanel) {
-  process.on('SIGINT', () => {});
-  process.on('SIGTERM', () => {
-    stopKeys();
-    process.exit(0);
-  });
-}
-
-if (tick()) {
-  if (ownPanel && process.stdout.isTTY) stopKeys = listenKeys();
-  const timer = setInterval(
+const firstCode = redraw();
+if (firstCode !== null) process.exitCode = firstCode;
+else {
+  if (hasKeys) {
+    process.stdin.setRawMode(true);
+    process.stdin.on('data', onKey);
+  }
+  timer = setInterval(
     () => {
-      if (!tick()) {
-        clearInterval(timer);
-        stopKeys();
-      }
+      const code = tick();
+      if (code !== null) leave(code);
     },
-    process.stdout.isTTY ? TICK_MS : RELOAD_MS,
+    isLive ? TICK_MS : RELOAD_MS,
   );
 }

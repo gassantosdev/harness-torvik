@@ -107,6 +107,16 @@ Comprovado em 30/12/2026 (tarefa 1.1), no Claude Code 2.1.358: `--settings` e `-
 - O arquivo externo sempre leva `disableAllHooks: false` e o `deny` do `.env`. Sem isso, um projeto que desliga os hooks desliga também a proteção.
 - O `allow` do projeto só vale em pasta confiável no Claude Code. O harness avisa, mas não marca a confiança: isso cabe ao usuário.
 
+## D12. Execução em segundo plano
+
+Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valendo.
+
+- A execução é separada do painel. Fechar o painel ou o terminal não a interrompe.
+- Uma por projeto. Projetos diferentes rodam ao mesmo tempo e dividem a cota.
+- `vik ps` lista todas, com funcionalidade, fase e percentual da entrega.
+- O registro fica em `~/.local/state/torvik/executions`, até o banco da etapa 2 assumir.
+- A orientação ao agente depois de uma falha (D4) será feita nesse mesmo painel.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -116,5 +126,5 @@ Comprovado em 30/12/2026 (tarefa 1.1), no Claude Code 2.1.358: `--settings` e `-
 
 ## Aprovações
 
-Aprovado: decisões D1 a D11, configuração e tabelas.
+Aprovado: decisões D1 a D12, configuração e tabelas.
 Em andamento: etapa 1 do [plano](plano-v1.md).

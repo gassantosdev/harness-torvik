@@ -23,7 +23,6 @@
 #                       current (new branch from here) or here (use this branch)
 #   RALPH_NOTIFY_CMD    called per phase and at the end as: cmd <phase|success|failure> <title> [details]
 #                       (default: notify/webhook.sh; set empty to disable)
-#   RALPH_NO_PANEL=1    plain log lines instead of the live panel
 #   RALPH_ROADMAP       roadmap updated with the status
 #   RALPH_OPEN_PR=1     same as --pr
 #   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
@@ -40,7 +39,6 @@ HARNESS=$(dirname "$(dirname "$SELF")")
 AGENT_CMD=${RALPH_AGENT_CMD:-claude}
 FEEDBACK_LINES=80
 WATCH=$HARNESS/core/watch.mjs
-PANEL_PID=''
 ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
@@ -53,8 +51,7 @@ FATAL=0
 
 log() {
   [[ -z ${RUN_DIR:-} ]] || printf '[ralph] %s\n' "$*" >>"$RUN_DIR/ralph.log"
-  # The panel owns the screen.
-  [[ -n $PANEL_PID ]] || printf '[ralph] %s\n' "$*"
+  printf '[ralph] %s\n' "$*"
 }
 
 # event <type> [jq arguments...] <jq object with the other fields>
@@ -74,16 +71,11 @@ check_event() {
   event check --argjson n "$1" --arg name "$2" --arg status "$3" '{n: $n, name: $name, status: $status}'
 }
 
-# Records the end of the run, lets the panel draw it and prints the costs.
+# Records the end of the run and prints the costs.
 finish_run() {
   [[ -n ${RUN_DIR:-} ]] || return 0
   event end --arg status "$1" --arg message "$2" '{status: $status, message: $message}'
-  if [[ -n $PANEL_PID ]]; then
-    wait "$PANEL_PID" 2>/dev/null
-    PANEL_PID=''
-  else
-    node "$WATCH" --costs --run "$RUN_DIR"
-  fi
+  node "$WATCH" --costs --run "$RUN_DIR"
 }
 
 feature_name() {
@@ -138,7 +130,7 @@ for arg in "$@"; do
     *) DOC=$arg ;;
   esac
 done
-[[ -n $DOC ]] || die "uso: torvik <fases.md> [--pr]"
+[[ -n $DOC ]] || die "uso: vik run <fases.md> [--pr]"
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "não é um repositório git."
 [[ -f $DOC ]] || die "documento de fases não encontrado: $DOC"
@@ -290,7 +282,7 @@ case $PLAN in
     log "Criando a branch $PLAN_BRANCH a partir de $PLAN_START."
     restart_on -c "$PLAN_BRANCH" "$PLAN_START"
     ;;
-  ask) die "$PLAN_NOTE Defina RALPH_BRANCH=base, current ou here, ou rode o torvik sem argumentos." ;;
+  ask) die "$PLAN_NOTE Defina RALPH_BRANCH=base, current ou here, ou rode o vik sem argumentos." ;;
   *) die "$PLAN_NOTE" ;;
 esac
 log "Branch: $branch."
@@ -760,16 +752,9 @@ phases_json() {
 }
 
 printf '%s\n' "$RUN_DIR" >.ralph/current
-[[ ${RALPH_IN_ROADMAP:-} == 1 ]] || rm -f .ralph/pause
 event run --arg doc "$DOC" --arg roadmap "${RALPH_ROADMAP_STATE:-}" --argjson max "$MAX_ATTEMPTS" \
   --argjson phases "$(phases_json)" '{doc: $doc, roadmapState: $roadmap, maxAttempts: $max, phases: $phases}'
-if [[ -t 1 && ${RALPH_NO_PANEL:-} != 1 ]]; then
-  RALPH_PANEL=1 node "$WATCH" --run "$RUN_DIR" &
-  PANEL_PID=$!
-  trap '[[ -z $PANEL_PID ]] || kill "$PANEL_PID" 2>/dev/null' EXIT
-fi
 
-log "Para parar: Ctrl+C."
 LAST_CHECKS_DONE=0
 for n in "${PHASES[@]}"; do
   if phase_done "$n"; then
@@ -791,7 +776,6 @@ if ((LAST_CHECKS_DONE == 0)); then
 fi
 
 PHASE_N=''
-# The panel stops before git and gh write to the terminal.
 finish_run success "Concluído: ${#PHASES[@]} fases."
 describe_branch
 ((OPEN_PR == 0)) || open_pull_request

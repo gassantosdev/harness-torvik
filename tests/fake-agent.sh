@@ -20,6 +20,8 @@ set_deps() {
 }
 
 case $FAKE_MODE in
+  # Waits for the test, up to a limit.
+  slow) for _ in $(seq 150); do [[ -f .ralph/go ]] && break; sleep 0.1; done ;;
   pass) ;;
   broken) touch build.flag ;;
   red) touch red.flag ;;

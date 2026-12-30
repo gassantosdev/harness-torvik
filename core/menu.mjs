@@ -1,12 +1,14 @@
-// Entry point of `torvik`: asks what to run and then calls loop.sh.
-// With arguments (`torvik <phases.md>`), skips the questions.
-import { spawn, spawnSync } from 'node:child_process';
+// `vik` without arguments: asks what to run and starts it in the background.
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
+import { startAndWatch } from './cli.mjs';
+import { helpText } from './commands.mjs';
 import { applyConfig } from './config.mjs';
+import { isRoadmap } from './execution.mjs';
 
 try {
   applyConfig();
@@ -87,21 +89,6 @@ const SETTINGS = [
   },
 ];
 
-function run(args, extraEnv = {}) {
-  // Ctrl+C reaches loop.sh too: wait for it instead of leaving first.
-  process.on('SIGINT', () => {});
-  const document = args.find((arg) => !arg.startsWith('-'));
-  const [command, ...rest] =
-    document && isRoadmap(document)
-      ? ['node', ROADMAP_RUNNER, 'run']
-      : ['bash', SCRIPT];
-  const child = spawn(command, [...rest, ...args], {
-    stdio: 'inherit',
-    env: { ...process.env, ...extraEnv },
-  });
-  child.on('exit', (code) => process.exit(code ?? 1));
-}
-
 function cancel() {
   console.log('\nCancelado. Nada foi executado.');
   process.exit(1);
@@ -115,11 +102,6 @@ function checkDocument(file) {
     "O arquivo não é um roadmap nem um documento de fases ('## Fase N')."
   );
 }
-
-const isRoadmap = (file) =>
-  existsSync(file) &&
-  statSync(file).isFile() &&
-  /^## Funcionalidades/m.test(readFileSync(file, 'utf8'));
 
 /** The roadmap when it exists; otherwise the only phases document. */
 function suggestDocument() {
@@ -204,7 +186,7 @@ async function main() {
     }
   }
 
-  console.log('Ralph Loop\n');
+  console.log(`${helpText()}\n`);
   const document = await ask(
     'Caminho do roadmap ou de um documento de fases',
     suggestDocument(),
@@ -245,31 +227,19 @@ async function main() {
     console.log(`  ${'Branch'.padEnd(34)} ${branch.description}`);
   }
   print(SETTINGS);
-  console.log('\nComo acompanhar a execução?');
-  console.log('  1) Apenas logs');
-  console.log('  2) Painel neste terminal');
-  const mode = await ask(
-    'Escolha',
-    process.env.RALPH_NO_PANEL === '1' ? '1' : '2',
-    (answer) => /^[12]$/.test(answer) || 'Responda 1 ou 2.',
-  );
-
   console.log('\nA execução gasta cota.');
   const start = await ask('Iniciar? (s/n)', 'n', isYesNo);
   if (!isYes(start)) cancel();
   terminal.close();
 
   const value = (key) => SETTINGS.find((setting) => setting.key === key).value;
-  run(isYes(value('pr')) ? [document, '--pr'] : [document], {
-    ...Object.fromEntries(
-      SETTINGS.filter((setting) => setting.env).map((setting) => [
-        setting.env,
-        setting.value,
-      ]),
-    ),
-    RALPH_OPEN_PR: isYes(value('pr')) ? '1' : '0',
-    RALPH_NO_PANEL: mode === '2' ? '' : '1',
-    ...branch.env,
+  const openPr = isYes(value('pr'));
+  const env = Object.fromEntries(
+    SETTINGS.filter((setting) => setting.env).map((setting) => [setting.env, setting.value]),
+  );
+  return startAndWatch(process.cwd(), path.relative(process.cwd(), path.resolve(document)), {
+    openPr,
+    env: { ...env, RALPH_OPEN_PR: openPr ? '1' : '0', ...branch.env },
   });
 }
 
@@ -281,6 +251,9 @@ function print(settings) {
   }
 }
 
-const args = process.argv.slice(2);
-if (args.length > 0) run(args);
-else await main();
+try {
+  process.exitCode = await main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

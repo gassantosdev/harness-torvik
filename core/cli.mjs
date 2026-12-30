@@ -1,0 +1,165 @@
+// The commands of `vik`. Each one works from any folder of the project.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+
+import { COMMANDS, helpText } from './commands.mjs';
+import { loadConfig, toEnvironment } from './config.mjs';
+import {
+  findExecution,
+  listRunning,
+  requestStop,
+  setPaused,
+  startExecution,
+  waitForEnd,
+} from './execution.mjs';
+
+const CORE = import.meta.dirname;
+const HARNESS = path.resolve(CORE, '..');
+const LEAVE_HINT = 'Use `vik watch` para acompanhar e `vik stop` para parar.';
+
+function findRoot() {
+  try {
+    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function requireRoot() {
+  const root = findRoot();
+  if (!root) throw new Error('Esta pasta não é de um repositório Git. Entre na pasta de um projeto.');
+  return root;
+}
+
+function requireRunning() {
+  const execution = findExecution(requireRoot());
+  if (!execution?.isRunning) throw new Error('Não há execução neste projeto.');
+  return execution;
+}
+
+/** Not spawnSync: this process must stay free to notice that the execution ended. */
+function runScript(script, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(CORE, script), ...args], { cwd, stdio: 'inherit' });
+    // The script decides what Ctrl+C does.
+    const ignore = () => {};
+    process.on('SIGINT', ignore);
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      process.off('SIGINT', ignore);
+      resolve(code ?? 1);
+    });
+  });
+}
+
+export async function startAndWatch(root, document, options) {
+  startExecution(root, document, options);
+  console.log(`Execução iniciada em segundo plano. ${LEAVE_HINT}`);
+  return process.stdout.isTTY ? runScript('watch.mjs', [], root) : 0;
+}
+
+/** Arguments are relative to where the user is; the scripts run from the root. */
+const fromRoot = (root, file) => path.relative(root, path.resolve(file));
+
+function run(args) {
+  const root = requireRoot();
+  const unknown = args.find((arg) => arg.startsWith('-') && arg !== '--pr');
+  if (unknown) throw new Error(`Opção desconhecida: ${unknown}`);
+  const file = args.find((arg) => !arg.startsWith('-'));
+  // Read here so that an error shows up now, not in the background.
+  const { RALPH_ROADMAP } = toEnvironment(loadConfig(root));
+  const document = file ? fromRoot(root, file) : RALPH_ROADMAP;
+  if (!existsSync(path.join(root, document))) throw new Error(`Arquivo não encontrado: ${document}`);
+  return startAndWatch(root, document, { openPr: args.includes('--pr') });
+}
+
+function summaryOf({ root, startedAt }) {
+  const result = spawnSync(process.execPath, [path.join(CORE, 'watch.mjs'), '--summary'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    return { feature: '-', phase: '-', status: `desde ${new Date(startedAt * 1000).toLocaleTimeString('pt-BR')}`, percent: '-' };
+  }
+}
+
+const shorten = (folder) =>
+  folder.startsWith(`${homedir()}/`) ? `~${folder.slice(homedir().length)}` : folder;
+
+function ps() {
+  const executions = listRunning();
+  if (executions.length === 0) {
+    console.log('Nenhuma execução em andamento.');
+    return 0;
+  }
+  const rows = [
+    ['PROJETO', 'FUNCIONALIDADE', 'FASE', 'SITUAÇÃO', 'PASTA', 'TOTAL'],
+    ...executions.map((execution) => {
+      const { feature, phase, status, percent } = summaryOf(execution);
+      const { root } = execution;
+      return [path.basename(root), feature, phase, status, shorten(root), percent];
+    }),
+  ];
+  const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
+  for (const row of rows)
+    console.log(row.map((cell, column) => cell.padEnd(widths[column])).join('  ').trimEnd());
+  return 0;
+}
+
+function pause(paused) {
+  const { root } = requireRunning();
+  setPaused(root, paused);
+  console.log(paused ? 'Vai pausar antes da próxima etapa. Use `vik resume` para continuar.' : 'Continuando.');
+  return 0;
+}
+
+async function stop() {
+  const execution = requireRunning();
+  requestStop(execution);
+  console.log('Parando...');
+  if (!(await waitForEnd(execution.root)))
+    throw new Error('A execução ainda não encerrou. Confira com `vik ps` e tente de novo.');
+  console.log('Execução parada. `vik run` retoma da fase que faltou.');
+  return 0;
+}
+
+const HANDLERS = {
+  run,
+  ps,
+  stop,
+  pause: () => pause(true),
+  resume: () => pause(false),
+  watch() {
+    const root = findRoot();
+    return root ? runScript('watch.mjs', [], root) : ps();
+  },
+  status(args) {
+    const root = requireRoot();
+    return runScript('roadmap.mjs', ['status', ...args.map((file) => fromRoot(root, file))], root);
+  },
+  test: () => spawnSync('npm', ['test'], { cwd: HARNESS, stdio: 'inherit' }).status ?? 1,
+  help() {
+    console.log(helpText());
+    return 0;
+  },
+};
+
+export function main([command, ...args]) {
+  if (command === undefined) return runScript('menu.mjs', [], requireRoot());
+  if (['-h', '--help'].includes(command)) return HANDLERS.help();
+  if (Object.hasOwn(HANDLERS, command)) return HANDLERS[command](args);
+  if (command.endsWith('.md')) return run([command, ...args]);
+  throw new Error(`Comando desconhecido: ${command}\n\n${helpText()}`);
+}
+
+/** For the test that keeps the list and the handlers together. */
+export const documentedCommands = () =>
+  COMMANDS.map(([usage]) => usage.split(' ')[1]).filter(Boolean);
+export const handledCommands = () => Object.keys(HANDLERS);
