@@ -8,19 +8,23 @@
 # One branch per feature: feat/<phases file name>. On a branch of another work
 # the script never guesses: set RALPH_BRANCH.
 #
+# Settings come from torvik.config.json, in the root of the project. A variable
+# set in the shell wins over the file.
+#
 # Environment:
 #   RALPH_AGENT_CMD     agent command (default: claude; the harness tests use a fake one)
-#   RALPH_MODEL         model that implements (default: sonnet)
-#   RALPH_REVIEW_MODEL  model that reviews (default: opus)
-#   RALPH_MAX_ATTEMPTS  attempts per phase (default: 3)
-#   RALPH_TIMEOUT       limit of one execution (default: 30m)
-#   RALPH_BASE_BRANCH   branch the PR targets and new branches start from (default: main)
+#   RALPH_MODEL         model that implements
+#   RALPH_REVIEW_MODEL  model that reviews
+#   RALPH_MAX_ATTEMPTS  attempts per phase
+#   RALPH_TIMEOUT       limit of one execution
+#   RALPH_BASE_BRANCH   branch the PR targets and new branches start from
 #   RALPH_BRANCH        on a branch of another work: base (new branch from the base),
 #                       current (new branch from here) or here (use this branch)
 #   RALPH_NOTIFY_CMD    called per phase and at the end as: cmd <phase|success|failure> <title> [details]
 #                       (default: notify/webhook.sh; set empty to disable)
 #   RALPH_NO_PANEL=1    plain log lines instead of the live panel
-#   RALPH_ROADMAP       roadmap updated with the status (default: .harness/specs/roadmap.md)
+#   RALPH_ROADMAP       roadmap updated with the status
+#   RALPH_OPEN_PR=1     same as --pr
 #   RALPH_MAX_COST      stops when the execution spends this much (US$; empty: no limit)
 #   RALPH_IN_ROADMAP, RALPH_BUDGET_ID, RALPH_ROADMAP_STATE are set by roadmap.mjs
 #
@@ -33,11 +37,6 @@ SELF=$(realpath "${BASH_SOURCE[0]}")
 HARNESS=$(dirname "$(dirname "$SELF")")
 
 AGENT_CMD=${RALPH_AGENT_CMD:-claude}
-MODEL=${RALPH_MODEL:-sonnet}
-REVIEW_MODEL=${RALPH_REVIEW_MODEL:-opus}
-MAX_ATTEMPTS=${RALPH_MAX_ATTEMPTS:-3}
-TIMEOUT=${RALPH_TIMEOUT:-30m}
-BASE_BRANCH=${RALPH_BASE_BRANCH:-main}
 PROMPT_FILE=$HARNESS/claude/prompts/implement-phase.md
 FEEDBACK_LINES=80
 WATCH=$HARNESS/core/watch.mjs
@@ -45,9 +44,8 @@ PANEL_PID=''
 ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
+CONFIG_TOOL=$HARNESS/core/config.mjs
 NOTIFY_CMD=${RALPH_NOTIFY_CMD-$HARNESS/notify/webhook.sh}
-ROADMAP=${RALPH_ROADMAP:-.harness/specs/roadmap.md}
-MAX_COST=${RALPH_MAX_COST:-}
 # Errors that would hit every feature of a roadmap: quota, budget, install.
 FATAL=0
 
@@ -165,6 +163,18 @@ for tool in git jq node timeout sha256sum "$AGENT_CMD"; do
   command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
 done
 [[ -f $PROMPT_FILE ]] || die "instruções do agente não encontradas: $PROMPT_FILE"
+
+settings=$(node "$CONFIG_TOOL" env) || fatal "a configuração do projeto não pôde ser usada."
+while IFS='=' read -r name value; do export "$name=$value"; done <<<"$settings"
+MODEL=$RALPH_MODEL
+REVIEW_MODEL=$RALPH_REVIEW_MODEL
+MAX_ATTEMPTS=$RALPH_MAX_ATTEMPTS
+TIMEOUT=$RALPH_TIMEOUT
+BASE_BRANCH=$RALPH_BASE_BRANCH
+ROADMAP=$RALPH_ROADMAP
+MAX_COST=$RALPH_MAX_COST
+[[ $RALPH_OPEN_PR != 1 ]] || OPEN_PR=1
+
 # Headless mode silently ignores an invalid settings file, hooks included.
 for file in .claude/settings.json .claude/settings.local.json; do
   [[ ! -f $file ]] || jq empty "$file" 2>/dev/null || die "$file não é um JSON válido."

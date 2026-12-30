@@ -12,6 +12,14 @@ import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const ROADMAP = '.harness/specs/roadmap.md';
+/** The smallest configuration, with the roadmap where the tests keep it. */
+export const CONFIG = {
+  version: 1,
+  projectId: 'teste',
+  preset: 'nextjs',
+  tasks: { roadmap: ROADMAP },
+  checks: [],
+};
 const FAKE_AGENT = path.join(ROOT, 'tests/fake-agent.sh');
 
 /** The environment without the variables of a loop or a Claude session that may be running. */
@@ -48,6 +56,7 @@ export function createRepository(files) {
   };
   const defaults = {
     '.claude/settings.json': '{}\n',
+    'torvik.config.json': JSON.stringify(CONFIG),
     'app.ts': "import 'next';\n",
     'package.json': JSON.stringify({ scripts, dependencies: { next: '^15.0.0' } }),
   };
@@ -63,9 +72,10 @@ export function createRepository(files) {
   git('add', '-A');
   git('commit', '-qm', 'init');
 
-  const execute = (command, args, env) => {
+  const execute = (command, args, env, input) => {
     const result = spawnSync(command, args, {
       cwd: dir,
+      input,
       encoding: 'utf8',
       env: {
         ...cleanEnv(),
@@ -93,6 +103,7 @@ export function createRepository(files) {
       execute('bash', [path.join(ROOT, 'core/loop.sh'), doc], env),
     roadmap: (env = {}) =>
       execute('node', [path.join(ROOT, 'core/roadmap.mjs'), 'run'], env),
+    menu: (input) => execute('node', [path.join(ROOT, 'core/menu.mjs')], {}, input),
     status: () =>
       execute('node', [path.join(ROOT, 'core/roadmap.mjs'), 'status'], {})
         .output,
