@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { check, DONE, phases } from './loop-support.mjs';
-import { withRepository } from './support.mjs';
+import { CONFIG, withRepository } from './support.mjs';
 
 describe('isolamento', () => {
+  const LOCAL = JSON.stringify({ ...CONFIG, git: { visible: false } });
   const withCommit = {
     '.harness/phases.md': `${phases()['.harness/phases.md']}Commit: \`chore(deps): upgrade next to v16\`\n`,
   };
@@ -23,7 +24,7 @@ describe('isolamento', () => {
       withCommit,
     ));
   it('harness versionado por engano para antes de chamar o agente', () =>
-    withRepository(phases(), (repository) => {
+    withRepository({ ...phases(), 'torvik.config.json': LOCAL }, (repository) => {
       repository.git('add', '-f', '.harness/phases.md');
       repository.git('commit', '-qm', 'engano');
       const { code, output } = repository.loop();

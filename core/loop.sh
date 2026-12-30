@@ -5,7 +5,7 @@
 # Usage: core/loop.sh <phases.md> [--pr] [--branch-plan]
 #   --branch-plan  only prints which branch would be used (for the menu)
 #
-# One branch per feature: feat/<phases file name>. On a branch of another work
+# One branch per feature, named by git.branch. On a branch of another work
 # the script never guesses: set RALPH_BRANCH.
 #
 # Settings come from torvik.config.json, in the root of the project. A variable
@@ -18,6 +18,7 @@
 #   RALPH_MAX_ATTEMPTS  attempts per phase
 #   RALPH_TIMEOUT       limit of one execution
 #   RALPH_BASE_BRANCH   branch the PR targets and new branches start from
+#   RALPH_BRANCH_FORMAT name of the branches, with {feature} for the phases file name
 #   RALPH_BRANCH        on a branch of another work: base (new branch from the base),
 #                       current (new branch from here) or here (use this branch)
 #   RALPH_NOTIFY_CMD    called per phase and at the end as: cmd <phase|success|failure> <title> [details]
@@ -45,6 +46,7 @@ ROADMAP_TOOL=$HARNESS/core/roadmap.mjs
 DEPS_TOOL=$HARNESS/core/deps.mjs
 RULES_TOOL=$HARNESS/core/rules.mjs
 CONFIG_TOOL=$HARNESS/core/config.mjs
+ISOLATION_TOOL=$HARNESS/core/isolation.mjs
 NOTIFY_CMD=${RALPH_NOTIFY_CMD-$HARNESS/notify/webhook.sh}
 # Errors that would hit every feature of a roadmap: quota, budget, install.
 FATAL=0
@@ -197,16 +199,9 @@ RULES_AGENTS=$(node "$RULES_TOOL" agents) || die "não consegui ler os agentes d
 
 # --- isolation ----------------------------------------------------------------
 
-# The harness is a local tool: nothing of it may reach a commit. The exclude
-# file belongs to this clone, so not even .gitignore mentions it.
-LOCAL_PATHS=(/.harness/ /.claude/ /.ralph/ /CLAUDE.md /AGENTS.md)
-EXCLUDE_FILE=$(git rev-parse --git-path info/exclude)
-mkdir -p "$(dirname "$EXCLUDE_FILE")" .ralph
-for path in "${LOCAL_PATHS[@]}"; do
-  grep -qxF "$path" "$EXCLUDE_FILE" 2>/dev/null || printf '%s\n' "$path" >>"$EXCLUDE_FILE"
-done
-[[ -z $(git ls-files -- "${LOCAL_PATHS[@]/#\//}") ]] ||
-  die "há arquivos do harness versionados: $(git ls-files -- "${LOCAL_PATHS[@]/#\//}" | head -n 3 | paste -sd' ' -)"
+mkdir -p .ralph
+notice=$(node "$ISOLATION_TOOL" 2>&1) || die "${notice:-não consegui isolar os arquivos do harness.}"
+[[ -z $notice ]] || ((PLAN_ONLY)) || log "aviso: $notice"
 
 # Phases already committed: document#phase, author time and subject. A rebase
 # keeps both, so it does not make the loop repeat a phase.
@@ -224,7 +219,8 @@ phase_on() {
 
 # --- branch -------------------------------------------------------------------
 
-TARGET_BRANCH=feat/$(basename "$DOC" .md | sed 's/^fases-//')
+TARGET_BRANCH=${RALPH_BRANCH_FORMAT//'{feature}'/"$(feature_name)"}
+git check-ref-format --branch "$TARGET_BRANCH" >/dev/null 2>&1 || fatal "nome de branch inválido: $TARGET_BRANCH. Confira git.branch."
 branch=$(git branch --show-current)
 
 # A branch belongs to this document when the harness marked it or committed to it.
@@ -390,6 +386,18 @@ protected_hash() {
   done | sort -z | xargs -0 -r sha256sum 2>/dev/null | sha256sum
 }
 
+# `next dev` writes in these files by itself. When they are versioned, what the
+# session changed is kept in the logs and undone, so it never reaches a commit.
+undo_instruction_changes() {
+  local file
+  for file in CLAUDE.md AGENTS.md; do
+    [[ -n $(git status --porcelain -- "$file") ]] || continue
+    log "aviso: a mudança em $file foi desfeita. Cópia em $RUN_DIR/$file."
+    [[ ! -f $file ]] || mv "$file" "$RUN_DIR/$file"
+    ! git cat-file -e "HEAD:$file" 2>/dev/null || git checkout -q HEAD -- "$file" || die "não consegui restaurar $file."
+  done
+}
+
 check_guards() {
   local violations
   [[ $(harness_hash) == "$HARNESS_HASH" ]] || die "o harness ou o documento de fases foi alterado."
@@ -399,6 +407,7 @@ check_guards() {
   if git status --porcelain --untracked-files=no -- supabase/migrations prisma/migrations | grep -qE '^.?[MDR]'; then
     die "uma migration existente foi alterada. Crie uma nova."
   fi
+  undo_instruction_changes
 }
 
 # --- agent and checks ---------------------------------------------------------
@@ -470,6 +479,10 @@ is_last_phase() {
   [[ $1 == "${PHASES[-1]}" ]]
 }
 
+has_versioned_documents() {
+  [[ -n $(git ls-files -- "$(doc_file)" "$ROADMAP") ]]
+}
+
 # Status in the phases document and the roadmap, and the delivery summary.
 record_delivery() {
   local phase=$1 done=0 p cost=''
@@ -535,7 +548,7 @@ phase_done() {
 }
 
 run_phase() {
-  local n=$1 attempt feedback='' prompt result verdict
+  local n=$1 attempt feedback='' prompt result verdict recorded
   local -a allowed
   PHASE_N=$n
   DEPS=$(listed_deps "$n" aprovadas)
@@ -601,9 +614,16 @@ $feedback"
     # phases of earlier runs.
     mkdir -p .ralph/reports
     grep -v '^RALPH-TASK' "$RUN_DIR/fase-$n-relatorio.md" >"$(report_file "$n")"
+    # Versioned documents go in the commit of the phase; written after it, they
+    # would leave changes behind and stop the next feature.
+    recorded=0
+    if has_versioned_documents; then
+      record_delivery "$n"
+      recorded=1
+    fi
     git add -A && git commit -q -m "$(commit_subject "$n")" || die "o commit da fase $n falhou."
     printf '%s#%s\t%s\n' "$DOC" "$n" "$(git log -1 --format='%at %s')" >>"$LEDGER"
-    record_delivery "$n"
+    ((recorded)) || record_delivery "$n"
     mark_installed
     log "Fase $n: commitada."
     phase_event "$n" done
