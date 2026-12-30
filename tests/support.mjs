@@ -23,7 +23,14 @@ export const CONFIG = {
     { name: 'testes', run: 'npm test' },
     { name: 'build', run: 'npm run build' },
   ],
+  // Nobody answers in most tests.
+  onFailure: { countdown: '1s' },
 };
+/** Specifications only run after the user approves them. */
+const approve = (file, content) =>
+  /\.md$/.test(file) && /^## Fase \d/m.test(content) && !/Status:/.test(content)
+    ? content.replace(/^(# .*\n)?/, '$1\n**Status:** aprovada\n\n')
+    : content;
 const FAKE_AGENT = path.join(ROOT, 'tests/fake-agent.sh');
 
 /** The environment without the variables of a loop or a Claude session that may be running. */
@@ -51,7 +58,7 @@ export function createRepository(files) {
     execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
   const write = (file, content) => {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-    writeFileSync(path.join(dir, file), content);
+    writeFileSync(path.join(dir, file), approve(file, content));
   };
 
   const scripts = {
@@ -115,6 +122,9 @@ export function createRepository(files) {
       existsSync(`${runs}.reviews`) ? readFileSync(`${runs}.reviews`, 'utf8').trim().split('\n').length : 0,
     /** Arguments of each call that only confirms the quota. */
     probes: () => (existsSync(`${runs}.probes`) ? readFileSync(`${runs}.probes`, 'utf8').trim().split('\n') : []),
+    /** What each implementation run was asked. */
+    prompts: () => readFileSync(`${runs}.prompts`, 'utf8').split('\0').slice(0, -1),
+    reviewPrompt: (number) => readFileSync(`${runs}.review-prompts`, 'utf8').split('\0')[number - 1],
     /** Arguments of the last implementation run. */
     agentArgs: () => readFileSync(`${runs}.args`, 'utf8').split('\0'),
     /** Checks sent to the Stop hook: `checks` or `review-checks`. */

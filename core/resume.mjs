@@ -6,6 +6,8 @@
 //   resume.mjs restore <document> <phase> <spec hash>  brings it back; prints how to go on
 //   resume.mjs unconfirmed <document> <phase>          tasks that wait for confirmation
 //   resume.mjs forget <document> <phase>               after the phase is committed
+//   resume.mjs discard <document> <phase>              starting over: prints where the old work stays
+//   resume.mjs used <document> <phase>                 attempts already made in this run
 //   resume.mjs tree                                    changes if any file changes
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -97,6 +99,24 @@ function restore(runId, doc, phase, specHash) {
   };
 }
 
+/** Starting over saves new work on the same reference: the old one gets another. */
+function discard(doc, phase) {
+  const work = tryGit('rev-parse', '-q', '--verify', refOf(doc, phase));
+  if (!work) return;
+  const ref = `${refOf(doc, phase)}-descartado-${Date.now()}`;
+  git(['update-ref', ref, work]);
+  console.log(ref);
+}
+
+const usedAttempts = (runId, doc, phase) => lastAttempt(runId, doc, phase, `AND attempts.run_id = ${runId}`)?.number ?? 0;
+
+/** New migrations in the unfinished work: starting over does not undo them in the database. */
+export function unfinishedMigrations(runId, doc, phase) {
+  const attempt = findUnfinished(runId, doc, phase);
+  if (!attempt) return [];
+  return changedFiles(parentOf(attempt.work_ref), attempt.work_ref).filter((file) => /(^|\/)migrations\/.*\.sql$/.test(file));
+}
+
 function listUnconfirmed(runId, doc, phase) {
   const db = database();
   return db
@@ -118,8 +138,10 @@ function main([command, doc, phaseText, specHash]) {
   else if (command === 'restore') console.log(JSON.stringify(restore(runId, doc, phase, specHash)));
   else if (command === 'unconfirmed') console.log(listUnconfirmed(runId, doc, phase).join('\n'));
   else if (command === 'forget') tryGit('update-ref', '-d', refOf(doc, phase));
+  else if (command === 'discard') discard(doc, phase);
+  else if (command === 'used') console.log(usedAttempts(runId, doc, phase));
   else if (command === 'tree') console.log(currentTree());
-  else throw new Error('uso: resume.mjs <save|collect|restore|unconfirmed|forget|tree>');
+  else throw new Error('uso: resume.mjs <save|collect|restore|unconfirmed|forget|discard|used|tree>');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

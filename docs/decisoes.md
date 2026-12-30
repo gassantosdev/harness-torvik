@@ -161,6 +161,18 @@ Decidido em 30/12/2026, na etapa 3.
 - Com 95% de uso, só espera se a renovação da janela de 5 horas estiver a até 30 minutos.
 - No limite semanal, ou se a volta passar de `onQuota.maxWait`, salva tudo, avisa a data e encerra.
 
+## D17. O menu da falha e a aprovação
+
+Decidido em 30/12/2026, na etapa 4.
+
+- A pergunta fica no banco e a execução espera em segundo plano. O painel só mostra e responde: fechado, ou sem terminal, a contagem segue.
+- O menu só abre com espera quando há outra funcionalidade que possa rodar. Sem ela, a execução encerra e o painel oferece as que falharam.
+- No fim, tentar uma de novo abre outra execução, só com ela e as que dependem dela. As outras que falharam esperam.
+- A orientação vai para o agente e para o revisor. Onde diverge do documento, vale a orientação.
+- Recomeçar guarda o código anterior em `refs/torvik/<funcionalidade>/<fase>-descartado-<momento>`.
+- Aprovar é escrever `**Status:** aprovada` no topo do documento de fases. Vale também para um documento rodado sozinho.
+- O documento em execução fica congelado: a mudança é desfeita, com aviso e cópia. A mudança nas outras especificações vale para as próximas e, quando estão no Git, vai em commit próprio.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
@@ -170,5 +182,5 @@ Decidido em 30/12/2026, na etapa 3.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D16, configuração e tabelas.
-Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 e 3 também. Próxima: etapa 4.
+Aprovado: decisões D1 a D17, configuração e tabelas.
+Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 4 também. Próxima: etapa 5.

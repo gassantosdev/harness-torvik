@@ -1,7 +1,8 @@
 // The documents of the harness: names, phases and tasks.
 //
 // Called by loop.sh:
-//   document.mjs <file>   the phases and their tasks, as JSON
+//   document.mjs <file>            the phases and their tasks, as JSON
+//   document.mjs approved <file>   fails if the user did not approve it
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,16 @@ export const slugOf = (doc) =>
 export const originalOf = (doc) =>
   isArchived(doc) ? path.join(path.dirname(doc), '..', '..', `fases-${slugOf(doc)}.md`) : doc;
 
+/** "**Status:** aprovada" before the first phase. The loop itself writes the other two. */
+export const isApproved = (text) =>
+  /^(\*\*)?Status:(\*\*)?\s*(aprovad[ao]|em andamento|entregue)\b/im.test(text.split(/^## /m)[0]);
+
+/** The files where the user writes what to do, as Git paths. */
+export function specPaths(roadmap) {
+  const folder = path.dirname(roadmap);
+  return [roadmap, path.join(folder, 'fases-*.md')];
+}
+
 /** [{ n, title, tasks: [{ id, title }] }]. Tasks are table rows "| 1.1 Title | ...". */
 export function parsePhases(text) {
   const phases = [];
@@ -36,5 +47,8 @@ export function parsePhases(text) {
   return phases;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url))
-  console.log(JSON.stringify(parsePhases(readFileSync(process.argv[2], 'utf8'))));
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [command, file] = process.argv.slice(2);
+  if (command === 'approved') process.exitCode = isApproved(readFileSync(file, 'utf8')) ? 0 : 1;
+  else console.log(JSON.stringify(parsePhases(readFileSync(command, 'utf8'))));
+}

@@ -9,7 +9,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 | 1 | Núcleo fora do projeto | — | concluída em 30/12 |
 | 2 | Banco e retomada por etapa | 1 | concluída em 30/12 |
 | 3 | Cota | 2 | concluída em 30/12 |
-| 4 | Falha e menu | 2 | pendente |
+| 4 | Falha e menu | 2 | concluída em 30/12 |
 | 5 | Init, config e doctor | 1, 2 | pendente |
 | 6 | Notificações | 2, 5 | pendente |
 | 7 | Validação real | 1 a 6 | pendente |
@@ -91,7 +91,7 @@ A falta de cota vira espera, não falha.
 | 4.9 Não rodar especificação sem aprovação | A não aprovada gera aviso e espera |
 | 4.10 Execução sem terminal | Não trava esperando tecla: usa a contagem |
 
-A forma de marcar a aprovação no arquivo (4.9) será definida no início desta etapa.
+A aprovação é a linha `**Status:** aprovada` no topo do documento de fases (D17).
 
 ## Etapa 5: init, config e doctor
 

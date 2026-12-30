@@ -2,7 +2,7 @@
 
 Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
-**Situação:** em desenvolvimento. As etapas 1 a 3 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 4.
+**Situação:** em desenvolvimento. As etapas 1 a 4 do [plano](docs/plano-v1.md) estão concluídas, e a próxima é a 5.
 
 ## Instalação
 
@@ -38,6 +38,30 @@ Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torv
 | `vik help` | Mostra esta lista |
 
 Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma por projeto: fechar o painel ou o terminal não a interrompe, mas desligar o computador ou encerrar o WSL, sim. No painel, `[p]` pausa ou continua, `[s]` para a execução e `[q]` fecha só o painel.
+
+### Aprovação
+
+Uma especificação só roda depois de aprovada. Escreva no topo do documento de fases, abaixo do título:
+
+```markdown
+**Status:** aprovada
+```
+
+No roadmap, a que não estiver aprovada gera um aviso, e a execução espera. Aprovada durante a espera, ela roda sozinha.
+
+### Quando uma fase falha
+
+Depois da última tentativa, o código é guardado e o painel abre um menu:
+
+| Tecla | O que faz |
+|---|---|
+| `c` | Continua do código que existe, com novas tentativas |
+| `o` | Igual, com uma orientação sua para o agente |
+| `r` | Recomeça a fase; o código anterior continua no Git |
+| `p` | Pula: só as que dependem dela ficam bloqueadas |
+| `s` | Encerra; `vik run` retoma depois |
+
+Sem resposta em 5 minutos, a execução segue com as outras funcionalidades. Qualquer tecla cancela a contagem. Duas falhas seguidas encerram. No fim, o painel lista as que falharam, com o motivo, e permite tentar de novo. Os dois limites ficam em `onFailure`, no `torvik.config.json`.
 
 ### Retomada
 

@@ -16,7 +16,7 @@ describe('guardas da refatoração', () => {
   it('remoção aprovada passa', () => check('remove', DONE, withRemoval));
   it('remoção sem aprovação para', () => check('remove', stopped('next removida sem aprovação')));
   it('design alterado para', () =>
-    check('design', stopped('o harness ou o documento'), {
+    check('design', stopped('o harness foi alterado'), {
       ...phases(),
       '.harness/design/README.md': 'design\n',
     }));

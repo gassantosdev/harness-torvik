@@ -21,6 +21,7 @@ fi
 if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
   printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.review-checks"
   echo review >>"$FAKE_RUNS.reviews"
+  printf '%s\0' "$2" >>"$FAKE_RUNS.review-prompts"
   if [[ $FAKE_MODE == review-limit && $(wc -l <"$FAKE_RUNS.reviews") == 1 ]]; then
     limited "${FAKE_RESET:-1}" "${FAKE_WINDOW:-five_hour}"
   fi
@@ -37,6 +38,7 @@ if [[ " $* " == *" --agent torvik-reviewer "* ]]; then
 fi
 echo run >>"$FAKE_RUNS"
 printf '%s\0' "$@" >"$FAKE_RUNS.args"
+printf '%s\0' "$2" >>"$FAKE_RUNS.prompts"
 printf '%s' "$RALPH_CHECKS" >"$FAKE_RUNS.checks"
 # A roadmap case can make one feature fail: FAKE_FAIL names its document.
 if [[ -n ${FAKE_FAIL:-} && "$*" == *"Documento de fases: $FAKE_FAIL"* ]]; then
@@ -56,6 +58,20 @@ case $FAKE_MODE in
   fix-build) rm -f build.flag ;;
   red) touch red.flag ;;
   fix-red) rm -f red.flag ;;
+  # Only the runs 1, 3, 5... fail.
+  red-odd) if (($(wc -l <"$FAKE_RUNS") % 2)); then touch red.flag; else rm -f red.flag; fi ;;
+  # Fails until the user explains.
+  guided) if (($(wc -l <"$FAKE_RUNS") == 1)); then touch red.flag; else rm -f red.flag; fi ;;
+  migration-once)
+    if (($(wc -l <"$FAKE_RUNS") == 1)); then
+      mkdir -p prisma/migrations/2_nova && echo x >prisma/migrations/2_nova/migration.sql
+      touch red.flag
+    fi
+    ;;
+  # The user writes while the agent works: FAKE_EDIT is the file.
+  edit-once) (($(wc -l <"$FAKE_RUNS") > 1)) || printf '%s\n' "${FAKE_TEXT:-mudou}" >>"$FAKE_EDIT" ;;
+  edit-red) if (($(wc -l <"$FAKE_RUNS") == 1)); then echo mudou >>"$FAKE_EDIT"; touch red.flag; fi ;;
+  edit-spec) printf '%s\n' "${FAKE_TEXT:-mudou}" >>"$FAKE_EDIT" ;;
   upgrade) set_deps '.dependencies.next = "^16.5.3"' ;;
   wrong-upgrade) set_deps '.dependencies.next = "^17.0.0"' ;;
   remove) set_deps 'del(.dependencies.next)' && sed -i d app.ts ;;

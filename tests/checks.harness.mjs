@@ -82,7 +82,7 @@ describe('checagens da configuração', () => {
     withRepository(phases(), (repository) => {
       const { code, output } = repository.loop({ FAKE_MODE: 'weaken' });
       assert.equal(code, 1, output);
-      assert.ok(output.includes('o harness ou o documento de fases foi alterado'), output);
+      assert.ok(output.includes('o harness foi alterado'), output);
       assert.equal(repository.commits(), 0);
     }));
   it('chegam ao agente como permissão e ao test-runner como lista', () => {
