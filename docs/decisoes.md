@@ -1,0 +1,110 @@
+# Decisões
+
+Tomadas entre 29 e 30/12/2026. Uma decisão nova entra no fim; uma que muda é marcada como substituída, não apagada.
+
+## O problema
+
+O harness (Ralph Loop) nasceu no `sindico-ia` e foi copiado para o `portfolio`. As cópias já divergiram: o `portfolio` ganhou controle de versão de libs, `npm ci` por branch e correção do `test-runner`, e nada disso voltou para o original.
+
+Uma falha também perde trabalho:
+
+| O que se perde | Causa |
+|---|---|
+| Código da fase | Vai para o `git stash` e não é restaurado |
+| Motivo da reprovação | Fica só na memória do loop |
+| Tarefas feitas e tentativas | O painel só lê a execução atual |
+| Lista original | O roadmap é remontado sem o que já foi entregue |
+
+Dois casos reais orientaram o desenho:
+
+- **Migration órfã (`sindico-ia`, 25/12):** o stash tirou a migration do repositório, mas ela continuou aplicada no banco local. A execução seguinte travou.
+- **Cota (`portfolio`, 29/12):** o harness parou às 23:59:05 por limite de 5 horas, que renovava à 00:00:00. Faltava só a revisão da fase, e a execução seguinte refez a fase inteira.
+
+## D1. Repositório próprio
+
+O harness fica em `~/my-apps/beerandcode/harness_torvik`, com o comando `torvik`. A base do código é a cópia do `portfolio`, por ser a mais nova. Do `sindico-ia` vêm a subida do banco local, os evals e a checagem do `web/`, como opções de configuração.
+
+## D2. Um banco único, do harness
+
+SQLite em `~/.local/share/torvik/torvik.db`, para todos os projetos. Não há um banco por projeto.
+
+- Não exige Docker nem servidor.
+- Fica fora dos projetos e deste repositório, para uma atualização não o apagar.
+- Vale para uma máquina. O acesso fica num módulo só, para facilitar uma troca por Postgres.
+
+Teste de concorrência em 30/12, no Node 26:
+
+| Carga | Resultado |
+|---|---|
+| 3 a 4 processos gravando sem pausa | Falhou com `database is locked` |
+| 4 processos, cerca de 170 gravações por segundo no total | Sem erro, nada perdido, pior espera de 0,36 s |
+
+O harness grava alguns eventos por minuto. Ainda assim, a gravação tenta de novo quando o banco está ocupado, e o banco é criado uma vez, antes do uso.
+
+## D3. O Git decide o que foi entregue
+
+O banco guarda plano, tentativas e motivos. Código incompleto fica no Git do projeto, num ponto salvo pelo harness, e o banco guarda só a referência.
+
+## D4. Retomada sem sair do harness
+
+Na terceira falha, o harness, nesta ordem:
+
+1. salva código, motivo e tarefas;
+2. notifica e abre o menu com contagem de 5 minutos, configurável. Qualquer tecla cancela a contagem;
+3. sem resposta, segue com as funcionalidades independentes;
+4. no fim, notifica o resumo e deixa o menu aberto com as que falharam.
+
+Opções do menu: continuar, continuar com orientação, recomeçar a fase, pular e sair.
+
+Se a funcionalidade seguinte também falhar 3 vezes, vai direto ao passo 4. Uma entrega entre as duas zera a conta.
+
+O harness não continua sozinho depois de 3 falhas, para não gastar cota sem fim. Tarefa marcada como pronta pelo agente volta como "a confirmar".
+
+## D5. Falta de cota não é falha
+
+O Claude Code informa o tipo do limite e a hora da renovação. O harness confirma com uma chamada mínima, espera até 5 horas e retoma só a etapa interrompida. Só dispara o erro se a cota não voltar.
+
+No limite semanal, salva, notifica com a data da volta e encerra.
+
+## D6. Tarefas em arquivo, uma funcionalidade por vez
+
+A primeira versão usa roadmap e documentos de fases. O init pergunta onde ficam as tarefas, e o banco reserva o ID externo para conectores de ClickUp e Linear.
+
+- No início, carrega só o índice: nome, ordem e dependências.
+- Ao começar uma funcionalidade, carrega e congela os detalhes dela.
+- Ao terminar, relê a origem e pega a próxima.
+- Só roda especificação aprovada. Se a próxima não estiver, avisa e espera.
+
+## D7. n8n é só notificação
+
+- O harness funciona sem o n8n.
+- A instância **e o workflow** ficam no repositório `n8n`. Avaliamos trazer o workflow para cá e decidimos manter lá por enquanto.
+- Consequência: o formato do evento e o workflow mudam em repositórios diferentes. O evento leva um número de versão para o workflow reconhecer o que recebeu.
+
+## D8. Canais escolhidos no init
+
+Discord, Telegram e WhatsApp (Evolution e Meta). O desenvolvedor escolhe a plataforma e informa o destinatário. O evento leva o destinatário, e o n8n entrega.
+
+O destinatário fica no banco, não no arquivo versionado, porque telefone é dado pessoal. Tokens e chaves ficam nas credenciais do n8n.
+
+## D9. Configuração no init
+
+O init funciona em projeto existente, onde detecta e pede confirmação, e em pasta vazia, onde pergunta. `torvik config` altera depois; `torvik doctor` testa comandos e permissões antes de gastar cota.
+
+Skills não são perguntadas uma a uma: basta estarem em `.claude/skills`. O init só sugere as que combinam com o projeto.
+
+## D10. Flexível, com três proteções fixas
+
+Tudo é configurável, menos: não ler o `.env`, não fazer push na branch principal e não deixar o agente alterar o próprio harness. A configuração tem versão, para ser convertida quando o formato mudar.
+
+## Para o futuro
+
+- Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
+- Conectores de ClickUp e Linear.
+- Interface web, Postgres e uso em várias máquinas.
+- Projetos que não usam npm.
+
+## Aprovações
+
+Aprovado: decisões D1 a D10, configuração e tabelas.
+Pendente: início do desenvolvimento, pela etapa 1 do [plano](plano-v1.md).

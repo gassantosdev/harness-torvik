@@ -1,0 +1,83 @@
+# Configuração e banco
+
+Desenho aprovado em 30/12/2026. Os nomes podem ser ajustados no desenvolvimento, com registro em [decisões](decisoes.md).
+
+## torvik.config.json
+
+Fica na raiz do projeto, sem segredos nem dados pessoais.
+
+```json
+{
+  "version": 1,
+  "projectId": "gerado no init",
+  "preset": "nestjs",
+  "architecture": "ports-and-adapters",
+  "tasks": { "source": "files", "roadmap": "docs/specs/roadmap.md" },
+  "git": { "base": "main", "branch": "feat/{feature}", "openPr": false, "visible": true },
+  "setup": ["docker compose up -d --wait db"],
+  "checks": [
+    { "name": "lint", "run": "npm run lint" },
+    { "name": "testes", "run": "npm test" },
+    { "name": "e2e", "run": "npm run test:e2e", "when": "last-phase" }
+  ],
+  "models": { "implement": "sonnet", "review": "opus" },
+  "limits": { "attempts": 3, "timeout": "30m", "maxCostUsd": null },
+  "onFailure": { "countdown": "5m", "maxFailedInRow": 2 },
+  "onQuota": { "maxWait": "5h", "pauseAt": 0.95 },
+  "protect": { "paths": [], "commands": [], "blankEnv": [] }
+}
+```
+
+| Campo | Para que serve |
+|---|---|
+| `version` | Formato do arquivo, para conversão futura |
+| `projectId` | Identifica o projeto no banco, mesmo que a pasta mude de lugar |
+| `preset`, `architecture` | Padrões e regras que valem para o agente e o revisor |
+| `git.visible` | `false` mantém o harness fora do Git, como no `portfolio` |
+| `setup` | O que roda antes do loop |
+| `checks` | Checagens, na ordem. `when` limita quando rodam |
+| `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
+| `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
+| `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
+
+## Perguntas do init
+
+Modo rápido: tipo do projeto, arquitetura, checagens, tarefas e notificação. O completo inclui as demais.
+
+| Tema | Perguntas |
+|---|---|
+| Projeto | Tipo? Arquitetura? Quais skills sugeridas instalar? |
+| Tarefas | Onde ficam? Na primeira versão, só arquivos |
+| Git | Branch base? Formato da branch? Abre PR? O harness aparece no Git? |
+| Qualidade | Quais checagens? Teste novo em toda fase? E2E quando? |
+| Execução | Modelos? Tentativas? Tempo e custo máximos? |
+| Falha | Tempo da contagem? Quanto esperar pela cota? |
+| Ambiente | O que subir antes? Quais variáveis apontam para produção? |
+| Proteção | Quais pastas e comandos são proibidos? |
+| Dados | Há dados pessoais? Quais regras aplicar? |
+| Notificação | Qual plataforma, qual destinatário e quais eventos? |
+
+| Plataforma | O init pede | Fica no n8n |
+|---|---|---|
+| Discord | ID do canal | Token do bot |
+| Telegram | ID do chat, depois de a pessoa iniciar a conversa com o bot | Token do bot |
+| WhatsApp (Evolution) | Número com DDI e DDD | Chave da API e instância |
+| WhatsApp (Meta) | Número com DDI e DDD | Token e modelo de mensagem aprovado, exigido fora da janela de 24 h |
+
+## Banco
+
+`~/.local/share/torvik/torvik.db`, com acesso só do usuário.
+
+| Tabela | Guarda |
+|---|---|
+| `projects` | ID, nome e pasta |
+| `recipients` | Plataforma, destinatário e eventos que recebe, por projeto |
+| `features` | Ordem, dependências, status, especificação congelada e ID externo |
+| `phases` | Fases de cada funcionalidade e a situação de cada uma |
+| `tasks` | Tarefas de cada fase: pendente, a confirmar ou pronta |
+| `runs` | Cada execução: início, fim e resultado |
+| `attempts` | Número, motivo da reprovação, orientação do usuário e referência do código incompleto |
+| `steps` | Implementação, checagens e revisão: resultado, custo, duração e sessão |
+| `events` | Avisos enviados e pendentes |
+
+Não guarda: código, conversa completa do agente, segredos nem conteúdo do `.env`.
