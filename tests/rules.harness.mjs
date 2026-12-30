@@ -14,8 +14,10 @@ describe('regras de fora do projeto', () => {
       const args = repository.agentArgs();
       const valueOf = (flag) => args[args.indexOf(flag) + 1];
 
-      const prompt = readFileSync(path.join(ROOT, 'claude/prompts/implement-phase.md'), 'utf8');
-      assert.ok(valueOf('-p').startsWith(prompt.trim()));
+      const [start, end] = readFileSync(path.join(ROOT, 'claude/prompts/implement-phase.md'), 'utf8')
+        .trim()
+        .split('__PRESET__');
+      assert.ok(valueOf('-p').startsWith(start) && valueOf('-p').includes(end));
       assert.deepEqual(Object.keys(JSON.parse(valueOf('--agents'))), [
         'torvik-reviewer',
         'torvik-test-runner',

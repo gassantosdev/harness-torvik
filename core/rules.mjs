@@ -1,10 +1,12 @@
 // The harness rules in the format of the Claude Code flags. They come from the
 // installation, so the project's own .claude keeps working beside them. The
-// checks come from torvik.config.json, in the current directory.
+// checks and the preset come from torvik.config.json, in the current directory.
 //
 // Usage (called by loop.sh only):
 //   node core/rules.mjs settings   JSON for --settings
 //   node core/rules.mjs agents     JSON for --agents
+//   node core/rules.mjs prompt     instructions of the session that implements
+//   node core/rules.mjs checks     JSON list of the commands of every phase
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -12,6 +14,15 @@ import { loadConfig } from './config.mjs';
 
 const HARNESS = path.resolve(import.meta.dirname, '..');
 const AGENTS_DIR = path.join(HARNESS, 'claude/agents');
+
+/** What only holds for one kind of project: `implement` or `review`. */
+const readPreset = (preset, role) =>
+  readFileSync(path.join(HARNESS, 'presets', preset, `${role}.md`), 'utf8').trim();
+
+const readPrompt = ({ preset }) =>
+  readFileSync(path.join(HARNESS, 'claude/prompts/implement-phase.md'), 'utf8')
+    .trim()
+    .replace('__PRESET__', () => readPreset(preset, 'implement'));
 
 /** Hooks need absolute paths: they run from the project. The agent may run the checks. */
 function readSettings({ checks }) {
@@ -34,7 +45,7 @@ function describeChecks(checks) {
   ].join('\n\n');
 }
 
-function readAgent(file, checks) {
+function readAgent(file, { checks, preset }) {
   const text = readFileSync(path.join(AGENTS_DIR, file), 'utf8');
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!match) throw new Error(`${file} não tem o cabeçalho do agente.`);
@@ -47,21 +58,33 @@ function readAgent(file, checks) {
   const { name, description, tools, model } = fields;
   if (!name || !description || !tools || !model)
     throw new Error(`${file} precisa de name, description, tools e model.`);
-  const prompt = match[2].trim().replace('__CHECKS__', () => describeChecks(checks));
+  const prompt = match[2]
+    .trim()
+    .replace('__CHECKS__', () => describeChecks(checks))
+    .replace('__PRESET__', () => readPreset(preset, 'review'));
   return [name, { description, prompt, tools: tools.split(/,\s*/), model }];
 }
 
-const readAgents = ({ checks }) =>
+const readAgents = (config) =>
   Object.fromEntries(
     readdirSync(AGENTS_DIR)
       .filter((file) => file.endsWith('.md'))
-      .map((file) => readAgent(file, checks)),
+      .map((file) => readAgent(file, config)),
   );
 
-const readers = { settings: readSettings, agents: readAgents };
+const readPhaseChecks = ({ checks }) =>
+  checks.filter(({ when }) => !when).map(({ run }) => run);
+
+const readers = {
+  settings: readSettings,
+  agents: readAgents,
+  prompt: readPrompt,
+  checks: readPhaseChecks,
+};
 const read = readers[process.argv[2]];
 if (!read) {
-  console.error('Uso: rules.mjs <settings|agents>');
+  console.error('Uso: rules.mjs <settings|agents|prompt|checks>');
   process.exit(1);
 }
-console.log(JSON.stringify(read(loadConfig())));
+const rules = read(loadConfig());
+console.log(typeof rules === 'string' ? rules : JSON.stringify(rules));

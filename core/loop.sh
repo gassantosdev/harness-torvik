@@ -38,7 +38,6 @@ SELF=$(realpath "${BASH_SOURCE[0]}")
 HARNESS=$(dirname "$(dirname "$SELF")")
 
 AGENT_CMD=${RALPH_AGENT_CMD:-claude}
-PROMPT_FILE=$HARNESS/claude/prompts/implement-phase.md
 FEEDBACK_LINES=80
 WATCH=$HARNESS/core/watch.mjs
 PANEL_PID=''
@@ -164,7 +163,6 @@ doc_file() {
 for tool in git jq node timeout sha256sum "$AGENT_CMD"; do
   command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
 done
-[[ -f $PROMPT_FILE ]] || die "instruções do agente não encontradas: $PROMPT_FILE"
 
 settings=$(node "$CONFIG_TOOL" env) || fatal "a configuração do projeto não pôde ser usada."
 while IFS='=' read -r name value; do export "$name=$value"; done <<<"$settings"
@@ -196,6 +194,8 @@ mapfile -t PHASES < <(grep -oE '^## Fase [0-9]+' "$(doc_file)" | awk '{print $3}
 # stays where the agent could change it.
 RULES_SETTINGS=$(node "$RULES_TOOL" settings) || die "não consegui ler as regras do harness."
 RULES_AGENTS=$(node "$RULES_TOOL" agents) || die "não consegui ler os agentes do harness."
+RULES_PROMPT=$(node "$RULES_TOOL" prompt) || die "não consegui ler as instruções do agente."
+PHASE_CHECKS=$(node "$RULES_TOOL" checks) || die "não consegui ler as checagens das fases."
 
 # --- isolation ----------------------------------------------------------------
 
@@ -371,7 +371,7 @@ listed_deps() {
 harness_hash() {
   {
     {
-      find .claude .harness torvik.config.json "$HARNESS"/{core,claude,notify} -type f 2>/dev/null
+      find .claude .harness torvik.config.json "$HARNESS"/{core,claude,notify,presets} -type f 2>/dev/null
       printf '%s\n' "$DOC"
       [[ ! -f $ROADMAP ]] || printf '%s\n' "$ROADMAP"
     } | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
@@ -436,9 +436,11 @@ wait_if_paused() {
 
 # run_agent <output> <role> <attempt> <prompt> [extra claude arguments...]
 run_agent() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left
+  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks=''
   local -a budget=()
   shift 4
+  # For the Stop hook. The reviewer changes nothing: it has nothing to check.
+  [[ $role != implement ]] || checks=$PHASE_CHECKS
   if [[ -n $MAX_COST ]]; then
     left=$(remaining_budget) || fatal "o teto de custo de US\$ $MAX_COST foi atingido."
     # Claude Code also stops the session itself when it reaches the limit.
@@ -449,7 +451,7 @@ run_agent() {
   event stream --argjson n "$PHASE_N" --arg role "$role" --arg file "$stream" '{n: $n, role: $role, file: $file}'
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
-  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT \
+  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks \
     ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
     timeout "$TIMEOUT" "$AGENT_CMD" -p "$prompt" \
     --output-format stream-json --verbose \
@@ -518,7 +520,7 @@ run_checks() {
   if [[ -f package-lock.json && -n $(git status --porcelain -- package.json package-lock.json) ]]; then
     check dependencias 'npm ls e npm ci --dry-run' check_dependencies
   fi
-  check libs-sem-uso 'libs sem uso' node "$DEPS_TOOL" unused
+  check libs-sem-uso 'libs sem uso' node "$DEPS_TOOL" unused "$RUN_DIR/unused-before.txt"
   for ((i = 0; i < ${#CHECKS[@]}; i += 3)); do
     command=${CHECKS[i + 2]}
     # A phase may ask for a check of the last one by citing its command.
@@ -558,6 +560,7 @@ run_phase() {
   [[ -z $REMOVABLE ]] || allowed+=('Bash(npm uninstall:*)')
 
   node "$DEPS_TOOL" snapshot package.json >"$RUN_DIR/deps-before.txt" || die "não consegui ler o package.json."
+  node "$DEPS_TOOL" list-unused >"$RUN_DIR/unused-before.txt" || die "não consegui listar as libs sem uso."
   HARNESS_HASH=$(harness_hash)
   PROTECTED_HASH=$(protected_hash)
 
@@ -565,7 +568,7 @@ run_phase() {
     wait_if_paused
     log "Fase $n, tentativa $attempt de $MAX_ATTEMPTS: implementando."
     phase_event "$n" running "$attempt"
-    prompt="$(cat "$PROMPT_FILE")
+    prompt="$RULES_PROMPT
 
 Documento de fases: $DOC
 Fase a implementar: $n"

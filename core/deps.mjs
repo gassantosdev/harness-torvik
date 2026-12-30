@@ -4,7 +4,8 @@
 // Usage (called by loop.sh only):
 //   node core/deps.mjs snapshot [package.json]      (stdin without a file)
 //   node core/deps.mjs check <snapshot> <approved> <removable>
-//   node core/deps.mjs unused
+//   node core/deps.mjs list-unused
+//   node core/deps.mjs unused <list-unused of the start of the phase>
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,12 @@ const SECTIONS = [
 const IMPLICIT = new Map([
   ['react-dom', 'next'],
   ['styled-components', 'sanity'],
+  ['@nestjs/platform-express', '@nestjs/core'],
+  ['reflect-metadata', '@nestjs/core'],
+  ['rxjs', '@nestjs/core'],
+  ['@nestjs/schematics', '@nestjs/cli'],
+  ['ts-jest', 'jest'],
+  ['tsconfig-paths', 'ts-node'],
   ['eslint', ''],
   ['eslint-config-next', ''],
   ['supabase', ''],
@@ -80,8 +87,9 @@ const typedLib = (name) => {
   return lib.includes('__') ? `@${lib.replace('__', '/')}` : lib;
 };
 
-/** Dependencies that no file of the project imports. */
-export function findUnused(names, sources) {
+/** Dependencies that no file imports and no script of package.json runs. */
+export function findUnused(names, sources, scripts = []) {
+  const words = new Set(scripts.flatMap((script) => script.split(/[\s/;&|()]+/)));
   const isImported = (name) => {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const reference = new RegExp(`["']${escaped}(/[^"']*)?["']`);
@@ -89,12 +97,13 @@ export function findUnused(names, sources) {
   };
   return names.filter((name) => {
     if (name === '@types/node') return false;
-    if (name.startsWith('@types/')) return !names.includes(typedLib(name));
+    if (name.startsWith('@types/'))
+      return !names.includes(typedLib(name)) && !isImported(typedLib(name));
     if (IMPLICIT.has(name)) {
       const owner = IMPLICIT.get(name);
       return owner !== '' && !names.includes(owner);
     }
-    return !isImported(name);
+    return !isImported(name) && !words.has(name);
   });
 }
 
@@ -108,8 +117,9 @@ function listUnused() {
     .split('\n')
     .filter((file) => file && existsSync(file))
     .map((file) => readFileSync(file, 'utf8'));
-  const names = [...versionsOf(readFileSync('package.json', 'utf8')).keys()];
-  return findUnused(names, sources);
+  const manifest = readFileSync('package.json', 'utf8');
+  const { scripts = {} } = JSON.parse(manifest);
+  return findUnused([...versionsOf(manifest).keys()], sources, Object.values(scripts));
 }
 
 function main([command, file, approved, removable]) {
@@ -119,8 +129,14 @@ function main([command, file, approved, removable]) {
       console.log(`${name} ${version}`);
     return 0;
   }
+  if (command === 'list-unused') {
+    for (const name of listUnused()) console.log(name);
+    return 0;
+  }
   if (command === 'unused') {
-    const unused = listUnused();
+    // Many libs work without an import: only what the phase left behind counts.
+    const before = readFileSync(file, 'utf8').split('\n');
+    const unused = listUnused().filter((name) => !before.includes(name));
     if (unused.length > 0)
       console.log(
         `Libs sem uso no código: ${unused.join(', ')}. Remova as aprovadas em "Dependências removidas"; se faltar aprovação, reporte.`,

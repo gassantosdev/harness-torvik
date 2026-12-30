@@ -99,21 +99,27 @@ describe('arquivos', () => {
 
 describe('Stop', () => {
   /** Runs the hook twice, as when the agent insists on stopping. */
-  function stopTwice(scripts) {
-    const repository = createRepository({ 'package.json': JSON.stringify({ scripts }) });
+  function stopTwice(checks, hasChange = true) {
+    const repository = createRepository({});
     try {
-      repository.write('app/page.tsx', '');
+      if (hasChange) repository.write('src/users/create-user.use-case.ts', '');
       const dir = repository.git('rev-parse', '--show-toplevel').trim();
-      return [false, true].map(
-        (held) =>
-          runHook('stop.mjs', { stop_hook_active: held }, { CLAUDE_PROJECT_DIR: dir }).status,
-      );
+      const env = { CLAUDE_PROJECT_DIR: dir, ...(checks && { RALPH_CHECKS: JSON.stringify(checks) }) };
+      return [false, true].map((held) => runHook('stop.mjs', { stop_hook_active: held }, env));
     } finally {
       repository.remove();
     }
   }
+  const codesOf = (results) => results.map(({ status }) => status);
 
-  it('com o teste falhando, segura o agente só na primeira vez', () =>
-    assert.deepEqual(stopTwice({ test: 'false' }), [2, 0]));
-  it('sem script de teste, não segura', () => assert.deepEqual(stopTwice({}), [0, 0]));
+  it('com checagens falhando, segura o agente só na primeira vez e mostra todas', () => {
+    const results = stopTwice(['echo motivo-a; false', 'true', 'false | cat']);
+    assert.deepEqual(codesOf(results), [2, 0]);
+    assert.match(results[0].stderr, /motivo-a[\s\S]*false \| cat falhou/);
+  });
+  it('com tudo passando, não segura', () => assert.deepEqual(codesOf(stopTwice(['true'])), [0, 0]));
+  it('sem mudança ou sem checagens, não segura', () => {
+    assert.deepEqual(codesOf(stopTwice(['false'], false)), [0, 0]);
+    assert.deepEqual(codesOf(stopTwice(null)), [0, 0]);
+  });
 });
