@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { check, DONE, phases, stopped } from './loop-support.mjs';
@@ -75,6 +77,68 @@ describe('protect no hook', () => {
     assert.equal(call('Bash', { command: 'echo {} > torvik.config.json' }).status, 2);
     assert.equal(call('Read', { file_path: 'torvik.config.json' }).status, 0);
   });
+});
+
+describe('o próprio Torvik, no loop', () => {
+  const HOME = '/home/teste';
+  const PROJECT = '/home/teste/apps/loja';
+  const status = (command, env = { RALPH_LOOP: '1' }) =>
+    runHook('pre-tool-use.mjs', { tool_name: 'Bash', tool_input: { command } }, {
+      HOME,
+      XDG_STATE_HOME: '',
+      XDG_DATA_HOME: '',
+      CLAUDE_PROJECT_DIR: PROJECT,
+      ...env,
+    }).status;
+  const fromProject = path.relative(PROJECT, ROOT);
+
+  for (const command of [
+    `echo x >${ROOT}/core/loop.sh`,
+    `sed -i s/a/b/ ${fromProject}/core/loop.sh`,
+    `cd ${path.dirname(fromProject)} && rm -r ${path.basename(ROOT)}/core`,
+    `node -e 'require("fs").rmSync("${ROOT}/core/loop.sh")'`,
+    'rm ~/.local/state/torvik/executions/a.json',
+    'sqlite3 $HOME/.local/share/torvik/torvik.db "update runs"',
+    'cd ~ && cat .local/share/torvik/torvik.db',
+    'vik stop',
+    'npm test && torvik pause',
+    'FOO=1 npx vik run',
+    'bash -c "vik stop"',
+    '/usr/local/bin/vik stop',
+  ])
+    it(`bloqueia: ${command.replaceAll(ROOT, '<torvik>')}`, () => assert.equal(status(command), 2));
+  for (const command of [
+    'cat src/vik.ts',
+    'grep -rn torvik src',
+    'mkdir -p src/torvik',
+    'ls ~/.local/share/outro',
+    `ls ${ROOT}-outro`,
+  ])
+    it(`permite: ${command.replaceAll(ROOT, '<torvik>')}`, () => assert.equal(status(command), 0));
+  it('fora do loop, nada disso é bloqueado', () => assert.equal(status('vik stop', {}), 0));
+
+  it('ferramentas de arquivo também não chegam lá', () => {
+    for (const tool of ['Read', 'Edit', 'Write'])
+      for (const file_path of [`${ROOT}/core/loop.sh`, `${HOME}/.local/share/torvik/torvik.db`]) {
+        const env = { RALPH_LOOP: '1', CLAUDE_PROJECT_DIR: PROJECT };
+        assert.equal(call(tool, { file_path }, env).status, 2);
+      }
+  });
+  it('um script que chama o vik é recusado, e a execução segue', () =>
+    withRepository(phases(), (repository) => {
+      const { code, output } = repository.loop({ FAKE_MODE: 'run-vik' });
+      assert.equal(code, 0, output);
+      assert.match(repository.read('.ralph/vik.log'), /não pode ser usado de dentro de uma execução/);
+    }));
+  it('registro da execução apagado durante a fase para o loop', () =>
+    withRepository(phases(), (repository) => {
+      const record = path.join(repository.dir, '../record.json');
+      writeFileSync(record, '{}');
+      const { code, output } = repository.loop({ FAKE_MODE: 'erase-record', TORVIK_RECORD: record });
+      assert.equal(code, 1);
+      assert.match(output, /o harness ou o documento de fases foi alterado/);
+      assert.equal(repository.commits(), 0);
+    }));
 });
 
 describe('protect no loop', () => {

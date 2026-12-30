@@ -127,4 +127,4 @@ Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valend
 ## Aprovações
 
 Aprovado: decisões D1 a D12, configuração e tabelas.
-Em andamento: etapa 1 do [plano](plano-v1.md).
+Etapa 1 do [plano](plano-v1.md) concluída. Próxima: etapa 2.

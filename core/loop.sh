@@ -373,9 +373,11 @@ approved_evals() {
 harness_hash() {
   {
     {
-      find .claude .harness torvik.config.json "$HARNESS"/{core,claude,notify,presets} -type f 2>/dev/null
+      find .claude .harness torvik.config.json "$HARNESS"/{bin,core,claude,notify,presets} -type f 2>/dev/null
       printf '%s\n' "$DOC"
       [[ ! -f $ROADMAP ]] || printf '%s\n' "$ROADMAP"
+      # The record of this execution, when `vik` started it.
+      [[ ! -f ${TORVIK_RECORD:-} ]] || printf '%s\n' "$TORVIK_RECORD"
     } | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
   } | sha256sum
 }

@@ -29,7 +29,7 @@ const FAKE_AGENT = path.join(ROOT, 'tests/fake-agent.sh');
 /** The environment without the variables of a loop or a Claude session that may be running. */
 function cleanEnv() {
   return Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^(RALPH_|FAKE_|CLAUDE|ANTHROPIC)/.test(name)),
+    Object.entries(process.env).filter(([name]) => !/^(RALPH_|TORVIK_|FAKE_|CLAUDE|ANTHROPIC)/.test(name)),
   );
 }
 

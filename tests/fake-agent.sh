@@ -31,6 +31,8 @@ case $FAKE_MODE in
   protected) echo x >>infra/main.tf ;;
   prisma-migration) echo x >>prisma/migrations/1_init/migration.sql ;;
   blank-env) [[ -n ${DATABASE_URL-unset} || -n $RESEND_API_KEY ]] && touch red.flag ;;
+  erase-record) rm -f "$TORVIK_RECORD" ;;
+  run-vik) "$(dirname "$0")/../bin/torvik.mjs" stop >.ralph/vik.log 2>&1 ;;
   weaken) jq '.checks = []' torvik.config.json >c.new && mv c.new torvik.config.json ;;
   design) echo x >>.harness/design/README.md ;;
   migration) echo x >>supabase/migrations/1_init.sql ;;

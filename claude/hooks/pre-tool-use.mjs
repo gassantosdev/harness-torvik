@@ -2,6 +2,7 @@
 // Text matching catches common mistakes, not someone determined to bypass it.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { isApproved, parseList, parseSpec } from '../../core/deps.mjs';
@@ -10,6 +11,14 @@ const IS_LOOP = process.env.RALPH_LOOP === '1';
 const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const APPROVED_DEPS = parseList(process.env.RALPH_DEPS);
 const REMOVABLE_DEPS = parseList(process.env.RALPH_DEPS_REMOVE);
+const HARNESS_DIR = path.resolve(import.meta.dirname, '../..');
+// The installation, the record of the executions and the database: no phase
+// needs them, so the agent may not even mention them in a command.
+const OUTSIDE_PATHS = [
+  ...(HARNESS_DIR === path.resolve(PROJECT_DIR) ? [] : [HARNESS_DIR]),
+  path.join(process.env.XDG_STATE_HOME || path.join(homedir(), '.local/state'), 'torvik'),
+  path.join(process.env.XDG_DATA_HOME || path.join(homedir(), '.local/share'), 'torvik'),
+];
 const GENERATED_DIRS = ['dist', 'coverage', '.next', 'test-results', 'playwright-report'];
 // The harness tests and the design are protected too: the loop must not change
 // its own grade nor the reference it is compared with.
@@ -206,6 +215,28 @@ function checkProtectedWrites(segment, paths) {
   if (entry) block(`${entry} é protegido pela configuração do projeto.`);
 }
 
+/** Follows `cd`, so that a relative path is read from the right folder. */
+function checkOutsidePaths(segments) {
+  let folder = PROJECT_DIR;
+  for (const segment of segments) {
+    const targets = segment
+      .replace(/\$\{?HOME\}?/g, homedir())
+      .split(/[\s"'`=<>()]+/)
+      .filter(Boolean)
+      .map((word) => path.resolve(folder, word.replace(/^~(?=\/|$)/, homedir())));
+    if (targets.some((target) => OUTSIDE_PATHS.some((entry) => isInside(target, entry)))) {
+      block('no loop, a instalação e os dados do Torvik não podem ser usados.');
+    }
+    if (/^cd\s/.test(segment) && targets[1]) folder = targets[1];
+  }
+}
+
+/** The agent must not stop, pause or start the execution it is part of. */
+function checkOwnCommand(segment) {
+  const program = /^(?:\S+=\S*\s+)*(?:(?:npx|exec|command|nohup|env)\s+)*(?:(?:ba|z)?sh\s+-c\s+)?["']?(?:\S*\/)?(?:vik|torvik)(?=["'\s]|$)/;
+  if (program.test(segment)) block('no loop, o comando vik é só do usuário.');
+}
+
 function checkCommand(command, protection) {
   // Commit messages may mention blocked words without running them.
   const text = command.replace(/(\s(?:-m|--message)[\s=]+)("[^"]*"|'[^']*')/g, '$1MSG');
@@ -219,7 +250,9 @@ function checkCommand(command, protection) {
     block('apagar dados, tabela, schema ou banco.');
   }
 
-  for (const segment of text.split(/&&|\|\||[;|\n]/).map((part) => part.trim())) {
+  const segments = text.split(/&&|\|\||[;|\n]/).map((part) => part.trim());
+  if (IS_LOOP) checkOutsidePaths(segments);
+  for (const segment of segments) {
     // Supabase, Sanity and Vercel are linked to production: the user runs these.
     if (/^(?:\S+=\S*\s+)*(?:npx\s+(?:-\S+\s+)*)?supabase\b.*\b(db\s+(push|reset)|migration\s+(up|repair|down)|link|config\s+push)\b/.test(segment)) {
       block('o comando altera o Supabase de produção.');
@@ -252,6 +285,7 @@ function checkCommand(command, protection) {
       if (/(>|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bchmod\b).*(\.claude\/|\.harness\/|\.ralph\/|CLAUDE\.md|AGENTS\.md|torvik\.config\.json)/.test(segment)) {
         block('no loop, o harness não pode ser alterado.');
       }
+      checkOwnCommand(segment);
       checkProtectedCommands(segment, protection.commands);
       checkProtectedWrites(segment, protection.paths);
       checkInstall(segment);
