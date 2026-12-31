@@ -54,23 +54,6 @@ function readSettings({ checks, preset }) {
   return settings;
 }
 
-/** The commands the test runner is told to run. */
-function describeChecks(checks) {
-  const commandsOf = (list) => 
-    list
-      .map(({ run, paths = [] }, index) => {
-        const condition = paths.length > 0 ? ` (só se houver mudança em ${paths.join(', ')})` : '';
-        return `${index + 1}. \`${run}\`${condition}`;
-      })
-      .join('\n');
-  const always = checks.filter(({ when }) => !when);
-  const last = checks.filter(({ when }) => when);
-  return [
-    commandsOf(always) || 'O projeto não tem checagem para toda fase.',
-    ...(last.length > 0 ? [`Rode só se o pedido mandar:\n\n${commandsOf(last)}`] : []),
-  ].join('\n\n');
-}
-
 function readAgent(file, config) {
   const text = readFileSync(path.join(AGENTS_DIR, file), 'utf8');
   const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -84,10 +67,7 @@ function readAgent(file, config) {
   const { name, description, tools, model } = fields;
   if (!name || !description || !tools || !model)
     throw new Error(`${file} precisa de name, description, tools e model.`);
-  const prompt = match[2]
-    .trim()
-    .replace('__CHECKS__', () => describeChecks(config.checks))
-    .replace('__PRESET__', () => reviewRules(config));
+  const prompt = match[2].trim().replace('__PRESET__', () => reviewRules(config));
   return [name, { description, prompt, tools: tools.split(/,\s*/), model }];
 }
 

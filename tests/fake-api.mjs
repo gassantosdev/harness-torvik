@@ -10,14 +10,15 @@ const call = (name, input) => ({ name, input });
 // Hook and deny rule both refuse it. The hook runs first for Bash, so its message
 // proves that it ran; without it, only the text of the deny rule would appear.
 const NESTED_ENV = call('Bash', { command: 'cat config/.env', description: 'lê' });
+const SUBAGENT_PROMPT = 'Pedido ao subagente do teste';
 const SCRIPTS = {
   main: [
     call('Bash', { command: 'cat .env', description: 'lê' }),
     NESTED_ENV,
     call('Agent', {
-      subagent_type: 'torvik-test-runner',
+      subagent_type: 'general-purpose',
       description: 'confere',
-      prompt: 'confira',
+      prompt: SUBAGENT_PROMPT,
       run_in_background: false,
     }),
     call('Write', { file_path: 'feature.spec.ts', content: 'x\n' }),
@@ -28,9 +29,10 @@ const SCRIPTS = {
 };
 const ANSWERS = { main: 'pronto', subagent: 'OK', reviewer: 'APROVADO', other: 'ok' };
 
-function roleOf({ system, tools }) {
+function roleOf({ system, tools, messages = [] }) {
   const text = JSON.stringify(system ?? '');
-  if (text.includes('Você confere o projeto e relata')) return 'subagent';
+  // Only its own first message: the main session quotes the same text in the call.
+  if (JSON.stringify(messages[0] ?? '').includes(SUBAGENT_PROMPT)) return 'subagent';
   if (text.includes('Você revisa uma fase')) return 'reviewer';
   return tools?.some(({ name }) => name === 'Write') ? 'main' : 'other';
 }

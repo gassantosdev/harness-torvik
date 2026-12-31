@@ -85,7 +85,7 @@ describe('checagens da configuração', () => {
       assert.ok(output.includes('o harness foi alterado'), output);
       assert.equal(repository.commits(), 0);
     }));
-  it('chegam ao agente como permissão e ao test-runner como lista', () => {
+  it('chegam ao agente como permissão', () => {
     const checks = [
       { name: 'testes', run: 'make test' },
       { name: 'e2e', run: 'make e2e', when: 'last-phase' },
@@ -96,11 +96,29 @@ describe('checagens da configuração', () => {
       const valueOf = (flag) => JSON.parse(args[args.indexOf(flag) + 1]);
       const { allow } = valueOf('--settings').permissions;
       assert.ok(allow.includes('Bash(make test)') && allow.includes('Bash(make e2e)'));
-      const { prompt } = valueOf('--agents')['torvik-test-runner'];
-      assert.match(prompt, /1\. `make test`\n\nRode só se o pedido mandar:\n\n1\. `make e2e`/);
-      assert.ok(!prompt.includes('__CHECKS__') && !prompt.includes('npm run lint'), prompt);
     });
   });
+  it('o revisor sabe quais já passaram e quais não rodaram', () => {
+    const checks = [
+      { name: 'testes', run: 'true testes' },
+      { name: 'web', run: 'true web', paths: ['web'] },
+      { name: 'e2e', run: 'true e2e', when: 'last-phase' },
+    ];
+    const passed = (...runs) => ['Checagens que já passaram neste mesmo código:', '', ...runs.map((run) => `- \`${run}\``)].join('\n');
+    const skipped = (...runs) => ['Checagens que não rodaram nesta fase:', '', ...runs.map((run) => `- \`${run}\``)].join('\n');
+    withRepository(withConfig({ checks }, TWO_PHASES), (repository) => {
+      const { code, output } = repository.loop();
+      assert.equal(code, 0, output);
+      const start = (phase) => `Revise a fase ${phase} do documento .harness/phases.md.`;
+      assert.equal(repository.reviewPrompt(1).trim(), [start(1), passed('true testes'), skipped('true web', 'true e2e')].join('\n\n'));
+      assert.equal(repository.reviewPrompt(2).trim(), [start(2), passed('true testes', 'true e2e'), skipped('true web')].join('\n\n'));
+    });
+  });
+  it('sem checagens, o revisor sabe que precisa rodar os testes', () =>
+    withRepository(withConfig({ checks: [] }), (repository) => {
+      assert.equal(repository.loop().code, 0);
+      assert.match(repository.reviewPrompt(1), /não tem checagens: rode os testes da fase/);
+    }));
 });
 
 describe('setup da configuração', () => {

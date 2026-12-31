@@ -36,5 +36,7 @@ const failures = checks.flatMap(({ run: command, paths }) => {
 });
 if (failures.length === 0) process.exit(0);
 
-process.stderr.write(`Corrija o código, sem enfraquecer os testes.\n\n${failures.join('\n\n')}\n`);
+process.stderr.write(
+  `Corrija o código, sem enfraquecer os testes. Depois, rode de novo só o que falhou.\n\n${failures.join('\n\n')}\n`,
+);
 process.exit(2);
