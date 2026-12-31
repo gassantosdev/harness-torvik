@@ -122,7 +122,8 @@ function buildEvent(db, runId, type, { doc = null, message = '', note = null, un
     phase: hasPhase ? { number: last.number, total: context.feature.phases, title: capitalize(clean(last.title)) } : null,
     attempt: hasPhase ? { number: last.attempt, max: run.maxAttempts } : null,
     costUsd: Math.round(costUsd * 100) / 100,
-    durationMs,
+    // The clock of the machine may go back, as in WSL: the event would be refused.
+    durationMs: Math.max(0, durationMs),
   };
   const text = compose(type, {
     ...{ ...event, until, kind, delivered, starting, message },
