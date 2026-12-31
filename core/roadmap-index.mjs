@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { isApproved, originalOf, slugOf, titleOf } from './document.mjs';
+import { isApproved, originalOf, parsePhases, slugOf, titleOf } from './document.mjs';
 
 /** Phases committed by the loop, written by loop.sh. */
 const LEDGER = '.ralph/phases.tsv';
@@ -124,8 +124,8 @@ function isSquashed(branch, base) {
 }
 
 /** Where a feature stands, from Git. The roadmap only decides without a branch. */
-export function inspect(row, base) {
-  const branch = process.env.RALPH_BRANCH_FORMAT.replaceAll('{feature}', () => slugOf(row.doc));
+export function inspect(row, base, format = process.env.RALPH_BRANCH_FORMAT) {
+  const branch = format.replaceAll('{feature}', () => slugOf(row.doc));
   const inBase = committedPhases(base, row.doc);
   const merged = { state: 'merged', branch, done: row.phases.length };
   if (row.phases.every(inBase)) return merged;
@@ -139,6 +139,25 @@ export function inspect(row, base) {
     return isSquashed(branch, base) ? merged : { state: 'delivered', branch, done };
   return { state: done > 0 ? 'partial' : 'pending', branch, done };
 }
+
+/** Every feature, the ones already delivered too, as Git knows them. */
+export const planOf = (rows, base) =>
+  rows.map((row) => {
+    const { state, branch } = inspect(row, base);
+    const isDelivered = state === 'merged' || state === 'delivered';
+    const isCommitted = branch ? committedPhases(branch, row.doc) : () => false;
+    return {
+      doc: originalOf(row.doc),
+      name: row.name,
+      position: row.number,
+      deps: row.deps,
+      status: isDelivered ? 'done' : 'waiting',
+      phases: parsePhases(readFileSync(row.doc, 'utf8')).map((phase) => ({
+        ...phase,
+        isDone: isDelivered || isCommitted(phase.n),
+      })),
+    };
+  });
 
 function describeState(row, info, isFailed) {
   if (info.state === 'merged') return 'entregue e na base';

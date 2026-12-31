@@ -17,8 +17,8 @@ const ON = { RALPH_NOTIFY_CMD: undefined };
 const OFFLINE = 'http://127.0.0.1:9/';
 const KEY = 'chave-secreta';
 const SHARED = /todos os projetos desta máquina/;
-/** Every question of the quick mode, and yes to the notifications. */
-const INIT = ['', '', '', '', '', '', '', 's'];
+/** Name, architecture, personal data, confirmation, and yes to the notifications. */
+const INIT = ['', '', 'n', '', 's'];
 /** Discord, the channel, every notification, it arrived. */
 const DISCORD = ['1', '123456789012345678', '1', 's'];
 

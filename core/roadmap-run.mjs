@@ -9,14 +9,15 @@ import path from 'node:path';
 
 import { stopOrphanAgent } from './agent-process.mjs';
 import { loadConfig, toMs } from './config.mjs';
-import { isApproved, originalOf, parsePhases, specPaths } from './document.mjs';
+import { isApproved, originalOf, specPaths } from './document.mjs';
 import { featureReason, saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
+import { deliveredText, LeftOut } from './left-out.mjs';
 import { nameFromFile } from './names.mjs';
 import { notify } from './notifications.mjs';
 import { ask } from './questions.mjs';
 import { collect, unfinishedMigrations } from './resume.mjs';
-import { chooseParent, committedPhases, inspect, loadRoadmap, statusTable } from './roadmap-index.mjs';
+import { chooseParent, committedPhases, inspect, loadRoadmap, planOf, statusTable } from './roadmap-index.mjs';
 import { claimRun, endRun, STOPPED_BY_USER } from './runs.mjs';
 import { notificationWarning } from './webhook.mjs';
 import { clean, committedSince, git, isDirty, saveWork, setAside, tryGit, uncommitted } from './workpoint.mjs';
@@ -40,25 +41,6 @@ function tryToSave(action) {
   }
 }
 
-/** Every feature, the ones already delivered too, as Git knows them. */
-const planOf = (rows, base) =>
-  rows.map((row) => {
-    const { state, branch } = inspect(row, base);
-    const isDelivered = state === 'merged' || state === 'delivered';
-    const isCommitted = branch ? committedPhases(branch, row.doc) : () => false;
-    return {
-      doc: originalOf(row.doc),
-      name: row.name,
-      position: row.number,
-      deps: row.deps,
-      status: isDelivered ? 'done' : 'waiting',
-      phases: parsePhases(readFileSync(row.doc, 'utf8')).map((phase) => ({
-        ...phase,
-        isDone: isDelivered || isCommitted(phase.n),
-      })),
-    };
-  });
-
 class RoadmapRun {
   /** Name of each feature already handled: delivered, failed, blocked or unapproved. */
   settled = new Map();
@@ -74,6 +56,8 @@ class RoadmapRun {
   tip = this.base;
   // From the menu at the end of the previous run: { name: { action, guidance } }.
   decisions = JSON.parse(process.env.RALPH_DECISIONS || '{}');
+
+  leftOut = new LeftOut();
 
   constructor(roadmap, extraArgs, runId) {
     Object.assign(this, { roadmap, extraArgs, runId });
@@ -157,7 +141,9 @@ class RoadmapRun {
       log(`${row.title}: já entregue, pulando.`);
       return;
     }
-    if (this.depsOf(row).some((name) => this.settled.get(name) !== 'delivered')) {
+    const missing = this.depsOf(row).filter((name) => this.settled.get(name) !== 'delivered');
+    if (missing.length > 0) {
+      this.leftOut.follow(row, missing);
       this.block(row, `bloqueada, depende de ${row.deps.join(', ')}.`);
       return;
     }
@@ -211,6 +197,10 @@ class RoadmapRun {
   async waitApproval(row) {
     const isReady = () => existsSync(row.doc) && isApproved(readFileSync(row.doc, 'utf8'));
     if (isReady()) return true;
+    if (this.leftOut.take(row)) {
+      this.block(row, 'ficou de fora, ainda sem a sua aprovação.', 'unapproved');
+      return false;
+    }
     const reason = `não está aprovada. Escreva "**Status:** aprovada" no topo de ${row.doc}.`;
     this.saveStatus(row, 'blocked', reason);
     log(`${row.title}: ${reason}`);
@@ -320,7 +310,7 @@ class RoadmapRun {
     const lost = new Set(this.namesOf('failed', 'blocked', 'unapproved'));
     return this.rows.some((row) => {
       if (lost.has(row.name) || this.settled.has(row.name)) return false;
-      if (!this.depsOf(row).some((name) => lost.has(name))) return !['merged', 'delivered'].includes(inspect(row, this.base).state);
+      if (!this.leftOut.isExpected(row) && !this.depsOf(row).some((name) => lost.has(name))) return !['merged', 'delivered'].includes(inspect(row, this.base).state);
       lost.add(row.name);
       return false;
     });
@@ -352,10 +342,10 @@ class RoadmapRun {
   /** Null when everything was delivered. `text` is for the screen, and `notice` for the notification. */
   problem() {
     const failed = this.namesOf('failed');
-    const name = failed.at(-1) ?? this.namesOf('unapproved')[0];
+    const name = failed.at(-1) ?? this.leftOut.except(this.namesOf('unapproved'))[0];
     if (!name) {
       const text = 'O roadmap terminou com pendências.';
-      return this.namesOf('blocked').length > 0 ? { text, notice: { message: text } } : null;
+      return this.leftOut.except(this.namesOf('blocked')).length > 0 ? { text, notice: { message: text } } : null;
     }
     const row = this.rows.find((item) => item.name === name);
     const doc = row ? originalOf(row.doc) : null;
@@ -371,8 +361,6 @@ class RoadmapRun {
   }
 }
 
-const deliveredText = ({ settled: { size } }) => `Roadmap concluído: ${size} funcionalidade${size === 1 ? '' : 's'}`;
-
 /** `vik` registers the run before calling the script. */
 export async function runRegistered(roadmap, extraArgs) {
   const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
@@ -384,7 +372,7 @@ export async function runRegistered(roadmap, extraArgs) {
     // It reaches loop.sh too: wait for it, so that the summary is still printed.
     process.on('SIGINT', () => (run.isInterrupted = true));
     const problem = await run.run();
-    end = problem ? ['failure', problem.text] : ['success', 'Roadmap concluído.'];
+    end = problem ? ['failure', problem.text] : ['success', run.leftOut.endText()];
     notice = problem?.notice ?? { message: deliveredText(run) };
     return problem ? 1 : 0;
   } catch (error) {

@@ -31,11 +31,20 @@ function definitionsIn(text, name) {
   });
 }
 
-/** Every place that defines the variable must be local: any of them may win. */
-export function findRemote(names, directory, env) {
-  const files = readdirSync(directory)
+const readEnvFiles = (directory) =>
+  readdirSync(directory)
     .filter((name) => isEnvFile(name) && existsSync(path.join(directory, name)))
     .map((name) => [name, readFileSync(path.join(directory, name), 'utf8')]);
+
+/** The names without a value anywhere. */
+export function findBlank(names, directory, env) {
+  const files = readEnvFiles(directory);
+  return names.filter((name) => !env[name] && !files.some(([, text]) => definitionsIn(text, name).some(Boolean)));
+}
+
+/** Every place that defines the variable must be local: any of them may win. */
+export function findRemote(names, directory, env) {
+  const files = readEnvFiles(directory);
   return names.flatMap((name) => {
     const sources = [
       ...(env[name] ? [['o ambiente', env[name]]] : []),

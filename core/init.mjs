@@ -4,14 +4,15 @@
 // Usage (called by cli.mjs only):
 //   node core/init.mjs [--full]
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { askQuestion, isAsked, QUESTIONS, showValue, suggestionOf, valueAt, withValue } from './config-questions.mjs';
+import { valueAt } from './config-questions.mjs';
 import { CONFIG_FILE, parseConfig } from './config.mjs';
 import { detectProject, suggestSkills } from './detect.mjs';
 import { printReport } from './doctor.mjs';
+import { describeFindings } from './findings.mjs';
+import { askAll, confirmAnswers } from './init-answers.mjs';
 import { register } from './notify.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 import { askWebhook } from './webhook-settings.mjs';
@@ -39,34 +40,26 @@ function refuse(detected) {
     throw new Error('Não há package.json nesta pasta. O Torvik funciona com projetos NestJS e Next.js.');
 }
 
-function describe({ isEmpty, checks, skills }) {
-  console.log(`Projeto: ${root}`);
-  if (isEmpty) return console.log('A pasta está vazia: a primeira funcionalidade do roadmap vai criar a base do projeto.');
-  if (checks.length === 0) console.log('Não achei comandos de checagem no package.json.');
-  if (skills.length > 0) console.log(`Skills do projeto, que o agente pode usar: ${skills.join(', ')}`);
+function describe(detected) {
+  console.log(`Projeto: ${root}\n`);
+  for (const line of describeFindings(detected)) console.log(line);
+  if (detected.isEmpty) console.log('A pasta está vazia: a primeira funcionalidade do roadmap vai criar a base do projeto.');
+  else if (detected.checks.length === 0) console.log('Não achei comandos de checagem no package.json. Sem nenhum, só o revisor confere cada fase.');
+  console.log('');
 }
 
-/** Answers what the quick mode does not ask with what was found. */
-async function askAll(ask, detected) {
-  let config = { version: 1, projectId: randomUUID().slice(0, 8), preset: detected.preset ?? undefined, checks: [] };
-  for (const question of QUESTIONS) {
-    // The commands of an empty project do not exist yet.
-    if (detected.isEmpty && ['checks', 'setup'].includes(question.where[0])) continue;
-    const suggestion = suggestionOf(question, detected, config);
-    if (isAsked(question, detected, isFull)) {
-      // An empty list there means "not answered yet".
-      const from = question.where[0] === 'checks' ? { ...config, checks: undefined } : config;
-      config = await askQuestion(ask, question, from, detected, suggestion);
-    } else if (suggestion !== undefined && suggestion !== null && suggestion.length > 0) {
-      config = withValue(config, question.where, suggestion);
-    }
-  }
-  for (const name of ['architecture', 'name']) if (config[name] === null) delete config[name];
-  return config;
+/** What the user accepted, without the answers that change nothing. */
+function withoutDefaults({ name, architecture, ...config }, detected) {
+  return {
+    ...config,
+    // The one of the folder keeps following it.
+    ...(name && name !== detected.name ? { name } : {}),
+    ...(architecture ? { architecture } : {}),
+  };
 }
 
 function writeBase(config) {
-  const roadmap = config.tasks.roadmap;
+  const { roadmap } = parseConfig(JSON.stringify(config)).tasks;
   const folder = path.dirname(roadmap);
   mkdirSync(folder, { recursive: true });
   const files = [
@@ -117,13 +110,10 @@ async function main() {
   describe(detected);
   console.log('Enter aceita a resposta entre colchetes. Ctrl+C cancela, e nada é gravado.\n');
   const terminal = openTerminal();
-  const config = await askAll(terminal.ask, detected);
+  const answers = await askAll(terminal.ask, detected, isFull);
+  const notice = hasCommit ? '' : `Também vou ${hasGit ? '' : 'criar o repositório Git e '}fazer o primeiro commit.`;
+  const config = withoutDefaults(await confirmAnswers(terminal.ask, answers, detected, notice), detected);
   parseConfig(JSON.stringify(config));
-
-  console.log(`\nVai para o ${CONFIG_FILE}:`);
-  for (const question of QUESTIONS) console.log(`  ${question.name.padEnd(24)} ${showValue(question, config)}`);
-  if (!hasCommit) console.log(`\nTambém vou ${hasGit ? '' : 'criar o repositório Git e '}fazer o primeiro commit.`);
-  if (!isYes(await terminal.ask('\nGravar? (s/n)', 's', isYesNo))) throw new Cancelled('Cancelado.');
 
   if (!hasGit) git('init', '-q', '-b', config.git?.base ?? 'main');
   writeFileSync(CONFIG_FILE, `${JSON.stringify(config, null, 2)}\n`);

@@ -1,7 +1,7 @@
 // The one list of commands: the menu, `vik help` and the README show it.
 export const COMMANDS = [
   ['vik', 'Abre o menu: escolhe o que rodar e confere a configuração'],
-  ['vik init [--full]', 'Configura o projeto: detecta o que dá e pergunta o resto. Com `--full`, pergunta tudo'],
+  ['vik init [--full]', 'Configura o projeto: lê o que existe e pergunta só o que faltou. Com `--full`, pergunta tudo'],
   ['vik config', 'Mostra a configuração e altera uma resposta por vez, inclusive o webhook dos avisos'],
   ['vik notify', 'Escolhe quem recebe os avisos deste projeto e envia um teste'],
   ['vik doctor', 'Confere se o projeto está pronto para rodar, sem gastar cota'],

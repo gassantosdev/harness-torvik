@@ -27,8 +27,8 @@ const NEXT = {
   'package.json': manifest({ lint: 'eslint .', test: 'vitest run', build: 'next build', 'type-check': 'tsc --noEmit' }, { next: '^16' }),
 };
 const names = ({ checks }) => checks.map(({ name }) => name);
-/** Type, architecture, personal data, checks, another check, roadmap and confirmation. */
-const QUICK_NEXT = ['', '', '', '', '', '', ''];
+/** Name, architecture, personal data and confirmation. */
+const QUICK_NEXT = ['', '', 'n', ''];
 
 const detectIn = (files, check) => withProject(files, ({ dir }) => check(detectProject(dir)));
 
@@ -65,7 +65,7 @@ describe('detecção', () => {
 });
 
 describe('vik init', () => {
-  it('modo rápido: Enter em tudo aceita o que foi detectado', () =>
+  it('modo rápido: grava o que foi detectado', () =>
     withProject(NEXT, (project) => {
       const { code, output } = project.vik(['init'], QUICK_NEXT);
       assert.equal(code, 0, output);
@@ -80,8 +80,8 @@ describe('vik init', () => {
 
   it('modo rápido com banco: protege a variável sem mostrar o valor', () =>
     withProject(NEST, (project) => {
-      // Setup is asked too, since there is a compose file.
-      const { code, output } = project.vik(['init'], ['', '2', 's', '2,3', 'tipos: npx tsc --noEmit', '', '', '', '']);
+      // Corrects the checks, the fifth item, before accepting.
+      const { code, output } = project.vik(['init'], ['', '2', 's', '5', '2,3', 'tipos: npx tsc --noEmit', '', '']);
       assert.equal(code, 0, output);
       const config = project.config();
       assert.equal(config.architecture, 'use-cases');
@@ -98,12 +98,11 @@ describe('vik init', () => {
   it('modo completo: pergunta tudo, e resposta inválida se repete', () =>
     withProject(NEXT, (project) => {
       const answers = [
-        '2', 'docs/arquitetura.md', 'n', '1,3', '', '', // type to checks, no setup
+        'Síndico IA', '2', 'docs/arquitetura.md', 'n', '1,3', '', '', // name to checks, no setup
         'n', '', 'nao existe', 'main', 'feat/x', 'tarefa/{feature}', 's', // Git
         'haiku', 'sonnet', '0', '4', '45m', '7.5', // models and limits
         '10m', '3', '1h', // failure and quota
         '', 'STRIPE_KEY', '', 'infra', '', 'vercel', '', // protection
-        'Síndico IA',
         's',
       ];
       const { code, output } = project.vik(['init', '--full'], answers);
@@ -175,7 +174,7 @@ describe('pasta vazia', () => {
   /** An approved base and a feature after it. */
   function createEmpty(preset) {
     const project = createProject({}, { isRepository: false });
-    const { code, output } = project.vik(['init'], [preset, '', '', '', '']);
+    const { code, output } = project.vik(['init'], ['', preset, '', 'n', '']);
     assert.equal(code, 0, output);
     const base = project.read('docs/specs/fases-base.md');
     project.write('docs/specs/fases-base.md', base.replace('\n', '\n\n**Status:** aprovada\n'));

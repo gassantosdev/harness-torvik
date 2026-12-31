@@ -183,7 +183,11 @@ Decidido em 30/12/2026, na etapa 4.
 
 Decidido em 30/12/2026, na etapa 5.
 
-- `vik init` grava só no fim. O modo rápido não pergunta o que detectou, e o resumo mostra tudo antes de gravar. Notificação entra na etapa 6.
+- `vik init` grava só no fim, depois da confirmação do resumo. Notificação entra na etapa 6.
+- **Perguntas** (alterado em 31/12/2026): o modo rápido pergunta sempre o nome e, do resto, só o que a leitura não respondeu: tipo, arquitetura e dados pessoais. O roadmap só é perguntado se houver mais de um; sem nenhum, vale o caminho padrão. Os outros itens sem resposta também ficam com o padrão. `--full` pergunta tudo.
+- **Dados pessoais sem sinal:** Enter não vale como "não". É preciso responder.
+- **Explicação** (decidido em 31/12/2026): toda pergunta traz motivo, exemplo e recomendação, em até quatro linhas. O texto fica em `core/question-help.mjs` e é o mesmo no modo rápido, no `--full` e no `vik config`.
+- **Resumo** (decidido em 31/12/2026): cada item fica em um grupo só, "Descobri", "Você respondeu" ou "Padrão". Os números são os do `vik config` e não mudam depois de uma correção. Trocar o tipo do projeto pergunta de novo a arquitetura, se ela for do outro tipo.
 - **Só npm.** Com pnpm, yarn ou bun, o init recusa: o controle de dependências só entende o npm.
 - **Arquitetura:** um nome da lista ou um documento `.md` do projeto. A regra é a mesma para o agente e o revisor. Sem escolha, vale o que o código já faz: o preset `nestjs` deixou de exigir use case, que virou uma das opções.
 - **Dados pessoais:** `personalData: true` acrescenta as regras da LGPD aos dois.
@@ -199,7 +203,7 @@ Decidido em 30/12/2026, na etapa 6.
 - **Um aviso por situação:** fase entregue, funcionalidade entregue, espera pela cota, espera pela sua resposta e fim da execução. A última fase não gera dois avisos, e parar com `vik stop` não gera nenhum.
 - **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow recusa versão que não conhece, mas não descarta ID repetido, porque o reenvio usa o mesmo (D20).
 - **Entrega** (alterado em 31/12/2026): o evento fica no banco até cada destinatário ser aceito, como descrito em D20. Sem endereço configurado, ele só é guardado se o projeto tem destinatário. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
-- **Nomes** (decidido em 31/12/2026): o terminal, o painel e os avisos mostram nomes de leitura. A funcionalidade usa o título do documento; a fase, o dela; o projeto, o campo `name` da configuração ou o nome da pasta. A inicial fica maiúscula, e o resto não muda; no nome da pasta, siglas comuns também ficam em maiúsculas, como "Sindico IA". Roadmap, arquivos e branches continuam com o nome do arquivo. O `vik init` só pergunta o `name` com `--full`.
+- **Nomes** (decidido em 31/12/2026): o terminal, o painel e os avisos mostram nomes de leitura. A funcionalidade usa o título do documento; a fase, o dela; o projeto, o campo `name` da configuração ou o nome da pasta. A inicial fica maiúscula, e o resto não muda; no nome da pasta, siglas comuns também ficam em maiúsculas, como "Sindico IA". Roadmap, arquivos e branches continuam com o nome do arquivo. O `vik init` sempre pergunta o nome e sugere o da pasta. Se a resposta for igual à sugestão, o `name` não é gravado, e o nome continua acompanhando a pasta.
 - **Conteúdo** (decidido em 31/12/2026): um só template. O evento leva `status` (`symbol`, `text`), `lines` (`symbol`, `label`, `value`, na ordem de exibição), `action` e `delay`, a linha de atraso, preenchida no envio. Linha sem dado não vai. Texto corrido é uma linha com `symbol` e `label` nulos. O Torvik decide o conteúdo, e o n8n só aplica a marcação. `title` e `details` continuam, para o workflow que não conhece as linhas.
 - **Motivo:** até 200 caracteres, em uma linha. Checagem reprovada mostra os comandos; revisão, só o primeiro problema. Se a execução parou antes de uma fase, o aviso traz o motivo, com o nome da funcionalidade nele. Se mais de uma falhou, diz quais, e o motivo da última.
 - **Tempo e custo:** os da fase e da funcionalidade somam todas as execuções, também as que falharam. Os da execução são só dela.
@@ -250,6 +254,17 @@ Reenvio e espera:
 - **O reenvio usa o mesmo `id`** e leva só quem falhou. O workflow não pode descartar um aviso só porque o `id` se repetiu.
 - **O Torvik espera 30 segundos.** Depois disso, conta como sem resposta e repete para todos: o workflow precisa responder antes. O evento fica reservado por 60 segundos, para dois processos não enviarem o mesmo.
 - **`RALPH_NOTIFY_CMD`** continua com 5 segundos e não informa resultado por canal.
+
+## D21. Pendências antes de rodar
+
+Decidido em 31/12/2026.
+
+- **Uma lista só:** é a do `vik doctor`, em três grupos. ⛔ não começa; ⚠️ deixa escolher; ℹ️ pede uma confirmação. O `vik run` e o menu perguntam antes de criar a execução; o `vik init` e o `vik doctor` só mostram. O que não depende de escolha, como dependência não instalada, fica em "Observações", só nesses dois.
+- **Opções da execução:** a conferência usa o que vai valer, como `--pr`, a variável do terminal e a escolha do menu, e não só a configuração.
+- **Rodar sem** não é falha: a funcionalidade e as dependentes ficam bloqueadas, sem pergunta nem aviso, e o fim da execução é de sucesso, com o nome delas. A escolha vai em `RALPH_LEFT_OUT` e continua ao tentar de novo pelo painel. A aprovação é lida de novo na vez de cada uma.
+- **Confirmação dos ℹ️:** fica em `.ralph/confirmed.json`, só com um código por item. Um item resolvido não pergunta de novo; um novo, sim.
+- **GitHub e Docker:** cada conferência espera 5 segundos. Sem resposta, vira ℹ️. O GitHub é a única que usa a rede, e só quando a execução abre PR.
+- **Destinatário de avisos sem teste** ficou de fora: o `vik notify` já mostra o resultado no cadastro.
 
 ## Para o futuro
 
