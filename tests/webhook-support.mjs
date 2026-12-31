@@ -20,7 +20,8 @@ export async function openWebhook() {
   return {
     url,
     env: { RALPH_NOTIFY_CMD: undefined, RALPH_WEBHOOK_URL: url, RALPH_WEBHOOK_KEY: 'chave-falsa' },
-    answerWith: (status) => writeFileSync(path.join(folder, 'status'), String(status)),
+    /** See fake-webhook.mjs. With `refused`, it answers with the result of each recipient. */
+    answerWith: (status, reply = {}) => writeFileSync(path.join(folder, 'reply'), JSON.stringify({ status, ...reply })),
     received: read,
     types: () => read().map(({ body }) => body.type),
   };

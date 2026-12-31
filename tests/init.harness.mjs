@@ -130,7 +130,7 @@ describe('vik init', () => {
 
   it('oferece os avisos no fim, e desistir deles não desfaz nada', () => {
     for (const [answers, message] of [
-      [['s', 'http://127.0.0.1:9/', 'chave', '1', '123456789012345678', '1'], /Cadastrado: Discord …5678/],
+      [['s', 'http://127.0.0.1:9/', 'chave', '1', '123456789012345678', '1'], /mantido sem confirmação: Discord …5678/],
       [['s', 'http://127.0.0.1:9/', 'chave', '1'], /Próximo passo/],
     ])
       withProject(NEXT, (project) => {

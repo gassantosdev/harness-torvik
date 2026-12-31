@@ -90,7 +90,7 @@ O harness avisa quando uma fase ou funcionalidade é entregue, quando espera a c
 
 O endereço e a chave valem para todos os projetos desta máquina e ficam em `~/.config/torvik/.env`, que só o seu usuário pode ler. A chave não aparece na tela. Os arquivos `.env` do projeto não são lidos: se sobrou algo lá, o `vik doctor` avisa. `RALPH_WEBHOOK_URL` e `RALPH_WEBHOOK_KEY` definidas no terminal vencem, só naquela execução.
 
-O destinatário fica no banco local, fora do projeto. Com o n8n fora do ar a execução segue, e os avisos chegam quando ele voltar. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
+O destinatário fica no banco local, fora do projeto. Se um envio falha, ou se ainda não há endereço configurado, a execução segue, e o aviso é enviado de novo no próximo ou no `vik notify`, só para quem não recebeu. O `vik notify` mostra a causa da falha e o que fazer. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
 
 ### Cota
 

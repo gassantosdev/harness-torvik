@@ -115,5 +115,6 @@ Regras de leitura:
 | `attempts` | Número, motivo da reprovação, orientação do usuário, referência do código incompleto e etapa em que continua |
 | `steps` | Implementação, checagens e revisão: resultado, custo, duração e sessão |
 | `events` | Avisos enviados e pendentes |
+| `deliveries` | Resultado de cada aviso por destinatário: entregue, ou a causa da falha |
 
 Não guarda: código, conversa completa do agente, segredos nem conteúdo do `.env`.

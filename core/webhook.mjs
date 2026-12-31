@@ -8,7 +8,12 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TIMEOUT_MS = 5000;
+import { failed, readResponse, unconfirmed } from './webhook-response.mjs';
+
+/** The webhook only answers after trying every channel. */
+export const TIMEOUT_MS = 30_000;
+/** It stops the whole process while it runs, the countdown of a question included. */
+const COMMAND_TIMEOUT_MS = 5000;
 
 /** Holds for every project of this machine. */
 export const machineFile = () =>
@@ -36,12 +41,13 @@ export const hasDestination = () => Boolean(customCommand() || readVariable(URL_
 export const notificationWarning = () =>
   isDisabled() || hasDestination() ? null : 'sem notificação: configure o webhook com `vik config`.';
 
-/** Null when it was accepted, or { message, isOffline }. Never has the address nor the key. */
+/** What `readResponse` returns. Never has the address, the key nor what was received. */
 export async function send(root, event) {
   const body = JSON.stringify(event);
+  const count = event.recipients.length;
   if (customCommand()) {
-    const { status } = spawnSync(customCommand(), [event.type], { cwd: root, input: body, timeout: TIMEOUT_MS, stdio: ['pipe', 'ignore', 'ignore'] });
-    return status === 0 ? null : { message: 'o comando de notificação falhou', isOffline: true };
+    const { status } = spawnSync(customCommand(), [event.type], { cwd: root, input: body, timeout: COMMAND_TIMEOUT_MS, stdio: ['pipe', 'ignore', 'ignore'] });
+    return status === 0 ? unconfirmed(count) : failed('command-failed', count);
   }
   const key = readVariable(KEY_VARIABLE);
   try {
@@ -51,10 +57,9 @@ export async function send(root, event) {
       body,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    await response.body?.cancel();
-    return response.ok ? null : { message: `o webhook respondeu ${response.status}`, isOffline: false };
+    return readResponse(response.status, await response.text(), count);
   } catch {
-    return { message: 'o webhook não respondeu', isOffline: true };
+    return failed('no-response', count);
   }
 }
 

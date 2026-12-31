@@ -7,8 +7,10 @@ import { deliverPending, sendTest } from './notifications.mjs';
 import { addRecipient, cleanAddress, listRecipients, maskAddress, PLATFORMS, removeRecipient } from './recipients.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 import { hasDestination } from './webhook.mjs';
+import { explain } from './webhook-response.mjs';
 
 const SCOPES = { all: 'todos os avisos', important: 'só quando precisa de você ou termina' };
+const NOT_ARRIVED = 'Confira o destinatário e, no n8n, a credencial e a execução do workflow.';
 const describe = ({ platform, address, scope }) => `${PLATFORMS[platform].label} ${maskAddress(address)}: ${SCOPES[scope]}`;
 
 async function choose(ask, question, options) {
@@ -18,18 +20,20 @@ async function choose(ask, question, options) {
   return options[answer - 1][0];
 }
 
-/** Null when it arrived; otherwise what to tell the user. */
-async function test(ask, root, recipient) {
+/** Says what happened. Returns { cause, isConfirmed }, or null when there is nowhere to send it. */
+async function test(root, recipient) {
   if (!hasDestination()) {
     console.log('Ainda não dá para testar. Configure o webhook com `vik config` e volte ao `vik notify`.');
-    return true;
+    return null;
   }
-  const problem = await sendTest(root, path.basename(root), recipient);
-  if (problem) console.log(`Não consegui enviar o teste: ${problem}. Confira o n8n e o endereço do webhook.`);
-  else console.log('Mensagem de teste enviada.');
-  if (problem) return true;
-  return isYes(await ask('Chegou? (s/n)', 's', isYesNo));
+  const result = await sendTest(root, path.basename(root), recipient);
+  if (result.cause) console.log(`O teste não foi entregue: ${explain(result.cause)}`);
+  else if (result.isConfirmed) console.log('O canal aceitou a mensagem de teste.');
+  else console.log('Mensagem de teste enviada, mas o canal não confirmou.');
+  return result;
 }
+
+const hasArrived = async (ask) => isYes(await ask('Chegou? (s/n)', 's', isYesNo));
 
 /** Asks again until the test arrives or the user gives up. */
 export async function register(ask, root) {
@@ -38,11 +42,16 @@ export async function register(ask, root) {
     const { hint } = PLATFORMS[platform];
     const text = await ask(hint, '', (value) => cleanAddress(platform, value) !== null || `Valor inválido. ${hint}.`);
     const scope = await choose(ask, 'Quais avisos?', Object.entries(SCOPES));
-    const address = cleanAddress(platform, text);
-    const id = addRecipient(root, { platform, address, scope });
-    if (await test(ask, root, { platform, address })) return console.log(`Cadastrado: ${describe({ platform, address, scope })}`);
-    console.log('Confira o destinatário e, no n8n, a credencial e a execução do workflow.');
-    if (!isYes(await ask('Corrigir o destinatário? (s/n)', 's', isYesNo))) return console.log('Mantido. Teste de novo com `vik notify`.');
+    const recipient = { platform, address: cleanAddress(platform, text), scope };
+    const id = addRecipient(root, recipient);
+    const result = await test(root, recipient);
+    const isAccepted = result?.cause === null;
+    if (isAccepted && (await hasArrived(ask))) return console.log(`Cadastrado: ${describe(recipient)}`);
+    if (isAccepted) console.log(NOT_ARRIVED);
+    // For the other causes, another recipient would fail as well.
+    const mayBeWrong = isAccepted || result?.cause === 'invalid-recipient';
+    if (!mayBeWrong || !isYes(await ask('Corrigir o destinatário? (s/n)', 's', isYesNo)))
+      return console.log(`Destinatário mantido sem confirmação: ${describe(recipient)}. Teste de novo com \`vik notify\`.`);
     removeRecipient(id);
   }
 }
@@ -64,11 +73,14 @@ async function main(root) {
     else {
       const id = await choose(ask, 'Qual?', recipients.map((recipient) => [recipient.id, describe(recipient)]));
       if (action === 'remove') removeRecipient(id);
-      else await test(ask, root, recipients.find((recipient) => recipient.id === id));
+      else {
+        const result = await test(root, recipients.find((recipient) => recipient.id === id));
+        if (result?.cause === null && !(await hasArrived(ask))) console.log(NOT_ARRIVED);
+      }
     }
   }
   const problem = await deliverPending(root, projectId);
-  if (problem) console.log(`Há avisos esperando: ${problem}.`);
+  if (problem) console.log(`Há avisos esperando: ${explain(problem)}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

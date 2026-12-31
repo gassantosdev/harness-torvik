@@ -140,7 +140,7 @@ describe('entrega', () => {
       const offline = { ...webhook.env, RALPH_WEBHOOK_URL: 'http://127.0.0.1:9/' };
       const { code, output } = repository.loop(offline);
       assert.equal(code, 0, output);
-      assert.match(output, /notificação não entregue: o webhook não respondeu/);
+      assert.match(output, /notificação não entregue: sem resposta do webhook ou do canal/);
       assert.deepEqual(pending(repository), ['phase.completed', 'run.completed']);
 
       webhook.answerWith(500);
@@ -168,7 +168,7 @@ describe('entrega', () => {
       assert.equal(webhook.received().length, 1);
     });
   });
-  it('desligado ou sem endereço, nada é guardado', async () => {
+  it('desligado, ou sem endereço nem destinatário, nada é guardado', async () => {
     await withProject(phases(), (repository) => {
       repository.loop();
       assert.deepEqual(pending(repository), []);
