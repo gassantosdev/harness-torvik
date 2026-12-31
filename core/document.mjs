@@ -3,7 +3,6 @@
 // Called by loop.sh:
 //   document.mjs <file>            the phases and their tasks, as JSON
 //   document.mjs approved <file>   fails if the user did not approve it
-//   document.mjs title <file>      the name of the feature, for the notifications
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +61,5 @@ export function parsePhases(text) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, file] = process.argv.slice(2);
   if (command === 'approved') process.exitCode = isApproved(readFileSync(file, 'utf8')) ? 0 : 1;
-  else if (command === 'title') console.log(titleOf(file));
   else console.log(JSON.stringify(parsePhases(readFileSync(command, 'utf8'))));
 }

@@ -96,7 +96,7 @@ class RoadmapRun {
     const blocked = this.namesOf('blocked');
     console.log(`\n${statusTable(this.roadmap, this.rows, this.base, { failed, blocked })}`);
     if (this.isOver) log('Execução interrompida. Rode de novo para continuar.');
-    return this.endMessage();
+    return this.problem();
   }
 
   namesOf(...states) {
@@ -349,36 +349,43 @@ class RoadmapRun {
     return this.rows.find((row) => row.name === name)?.title ?? nameFromFile(name);
   }
 
-  /** Null when everything was delivered. */
-  endMessage() {
+  /** Null when everything was delivered. `text` is for the screen, and `notice` for the notification. */
+  problem() {
     const failed = this.namesOf('failed');
-    if (failed.length > 1) return `Falharam: ${failed.map((name) => this.titleOf(name)).join(', ')}.`;
-    const [name] = [...failed, ...this.namesOf('unapproved')];
-    if (name) {
-      const { doc } = this.rows.find((row) => row.name === name);
-      const reason = tryToSave(() => featureReason(this.runId, originalOf(doc)));
-      return `${this.titleOf(name)}: ${reason ?? 'não foi entregue.'}`;
+    const name = failed.at(-1) ?? this.namesOf('unapproved')[0];
+    if (!name) {
+      const text = 'O roadmap terminou com pendências.';
+      return this.namesOf('blocked').length > 0 ? { text, notice: { message: text } } : null;
     }
-    return this.namesOf('blocked').length > 0 ? 'O roadmap terminou com pendências.' : null;
+    const row = this.rows.find((item) => item.name === name);
+    const doc = row ? originalOf(row.doc) : null;
+    const message = (doc && tryToSave(() => featureReason(this.runId, doc))) ?? 'não foi entregue.';
+    const note = failed.length > 1 ? `Falharam: ${failed.map((item) => this.titleOf(item)).join(', ')}.` : null;
+    return { text: note ?? `${this.titleOf(name)}: ${message}`, notice: { doc, message, note } };
+  }
+
+  /** Null before the roadmap was read. */
+  delivered() {
+    if (!this.rows) return null;
+    return { done: this.rows.filter(({ name }) => this.settled.get(name) === 'delivered').length, total: this.rows.length };
   }
 }
 
-const notifyEnd = (runId, [status, message], run) =>
-  status === 'success'
-    ? notify(runId, 'run.completed', { message: `Roadmap concluído: ${run.settled.size} funcionalidade${run.settled.size === 1 ? '' : 's'}` })
-    : notify(runId, 'run.failed', { message });
+const deliveredText = ({ settled: { size } }) => `Roadmap concluído: ${size} funcionalidade${size === 1 ? '' : 's'}`;
 
 /** `vik` registers the run before calling the script. */
 export async function runRegistered(roadmap, extraArgs) {
   const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
   let end = ['failure', 'O roadmap parou com um erro.'];
+  let notice = null;
   let run = null;
   try {
     run = new RoadmapRun(roadmap, extraArgs, runId);
     // It reaches loop.sh too: wait for it, so that the summary is still printed.
     process.on('SIGINT', () => (run.isInterrupted = true));
     const problem = await run.run();
-    end = problem ? ['failure', problem] : ['success', 'Roadmap concluído.'];
+    end = problem ? ['failure', problem.text] : ['success', 'Roadmap concluído.'];
+    notice = problem?.notice ?? { message: deliveredText(run) };
     return problem ? 1 : 0;
   } catch (error) {
     end = ['failure', error.message];
@@ -386,6 +393,9 @@ export async function runRegistered(roadmap, extraArgs) {
   } finally {
     tryToSave(() => endRun(runId, ...end));
     // The signal may still be waiting behind the loop: the message also tells.
-    if (!run?.isInterrupted && !end[1].includes(STOPPED_BY_USER)) await notifyEnd(runId, end, run);
+    if (!run?.isInterrupted && !end[1].includes(STOPPED_BY_USER)) {
+      const type = end[0] === 'success' ? 'run.completed' : 'run.failed';
+      await notify(runId, type, { ...(notice ?? { message: end[1] }), delivered: run?.delivered() ?? null });
+    }
   }
 }

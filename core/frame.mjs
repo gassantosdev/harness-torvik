@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { costTable, money } from './costs.mjs';
 import { isRoadmap } from './document.mjs';
-import { percentOf, readIfExists, streamOf } from './progress.mjs';
+import { attemptLimit, percentOf, readIfExists, streamOf } from './progress.mjs';
 
 const VERSION = '1.0.0';
 const AUTHOR = 'Gleydson Santos';
@@ -171,9 +171,8 @@ function featureLines({ features }) {
   );
 }
 
-/** Tried again from the menu, the count goes on: 4/6. */
 const attemptsText = (attempt, limit) =>
-  attempt ? `${attempt.number}/${Math.ceil(attempt.number / limit) * limit}` : `-/${limit}`;
+  attempt ? `${attempt.number}/${attemptLimit(attempt.number, limit)}` : `-/${limit}`;
 
 function loopLines(execution, progress, tasks) {
   const { features, current, phases, phase, attempt } = progress;

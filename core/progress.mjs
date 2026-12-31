@@ -61,6 +61,9 @@ const readFailures = (db, features) =>
       rejection: readAttempts(db, id).findLast(({ status }) => status !== 'running' && status !== 'approved')?.reason ?? null,
     }));
 
+/** Tried again from the menu, the count goes on: 4 of 6. */
+export const attemptLimit = (number, max) => Math.ceil(number / max) * max;
+
 /** The last moment that a run gave a sign of life. */
 export const lastActivity = (db, runId) =>
   db
