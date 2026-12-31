@@ -1,4 +1,4 @@
-// `vik notify`: who receives the notifications of this project.
+// `tvk notify`: who receives the notifications of this project.
 import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from './config.mjs';
@@ -51,7 +51,7 @@ const resultOf = (cause, isConfirmed) => {
 /** Says what happened to each one. Returns the causes, or null when there is nowhere to send it. */
 async function test(root, recipients) {
   if (!hasDestination()) {
-    console.log('Ainda não dá para testar. Configure o webhook com `vik config` e volte ao `vik notify`.');
+    console.log('Ainda não dá para testar. Configure o webhook com `tvk config` e volte ao `tvk notify`.');
     return null;
   }
   const { failure, causes, isConfirmed } = await sendTest(root, projectNameOf(loadConfig(root), root), recipients);
@@ -71,7 +71,7 @@ async function review(ask, root, recipient, cause) {
   // For the other causes, another recipient would fail as well.
   const mayBeWrong = isAccepted || cause === 'invalid-recipient';
   if (!mayBeWrong || !isYes(await ask(`Corrigir ${nameOf(recipient)}? (s/n)`, 's', isYesNo))) {
-    console.log(`Destinatário mantido sem confirmação: ${describe(recipient)}. Teste de novo com \`vik notify\`.`);
+    console.log(`Destinatário mantido sem confirmação: ${describe(recipient)}. Teste de novo com \`tvk notify\`.`);
     return [];
   }
   const { id, platform, scope } = recipient;

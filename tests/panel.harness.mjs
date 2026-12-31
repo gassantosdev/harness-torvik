@@ -29,7 +29,7 @@ describe('painel', () => {
         ' 50%',
         '✅  1  Alfa',
         '❌  2  Beta',
-        '❌ Beta: a fase 1 falhou 1 vezes. O código ficou guardado.\nRode `vik run` para continuar de onde parou.',
+        '❌ Beta: a fase 1 falhou 1 vezes. O código ficou guardado.\nRode `tvk run` para continuar de onde parou.',
       );
 
       repository.git('switch', '-q', 'main');
@@ -53,7 +53,7 @@ describe('painel', () => {
   it('roadmap parado pelo usuário guarda o motivo, e mais de uma falha não culpa a última', () =>
     withRepository(roadmapOf([['alfa', '—'], ['beta', '—']]), (repository) => {
       repository.roadmap({ FAKE_MODE: 'quota' });
-      includes(repository.panel(), '❌ Alfa: ', 'Rode `vik run` para continuar de onde parou.');
+      includes(repository.panel(), '❌ Alfa: ', 'Rode `tvk run` para continuar de onde parou.');
       repository.git('switch', '-q', 'main');
       repository.roadmap({ FAKE_MODE: 'red', RALPH_MAX_ATTEMPTS: '1' });
       includes(repository.panel(), '❌ Falharam: Alfa, Beta.', ' 1  Alfa: a fase 1 falhou', ' 2  Beta: a fase 1 falhou');
@@ -61,7 +61,7 @@ describe('painel', () => {
 
   it('avisa quando não há para onde notificar', () =>
     withRepository(phases(), (repository) => {
-      const warning = /sem notificação: configure o webhook com `vik config`/;
+      const warning = /sem notificação: configure o webhook com `tvk config`/;
       const env = { RALPH_NOTIFY_CMD: undefined };
       assert.match(repository.loop(env).output, warning);
       repository.git('switch', '-q', 'main');

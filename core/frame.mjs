@@ -115,7 +115,7 @@ function statusText({ waitingUntil }, { question, isPaused, step, attempt, now }
 }
 
 const continueText = ({ root, document }) =>
-  `Rode \`vik run${isRoadmap(path.join(root, document)) ? '' : ` ${document}`}\` para continuar de onde parou.`;
+  `Rode \`tvk run${isRoadmap(path.join(root, document)) ? '' : ` ${document}`}\` para continuar de onde parou.`;
 
 /** The cost of a session is only known when it ends. */
 function sessionText({ session, now }) {

@@ -1,5 +1,5 @@
-// The questions about torvik.config.json. `vik init` asks them in order and
-// `vik config` changes one at a time.
+// The questions about torvik.config.json. `tvk init` asks them in order and
+// `tvk config` changes one at a time.
 import { architecturesOf } from './architectures.mjs';
 import { DEFAULTS, readErrors } from './config.mjs';
 import { explain } from './question-help.mjs';

@@ -188,7 +188,7 @@ for arg in "$@"; do
     *) DOC=$arg ;;
   esac
 done
-[[ -n $DOC ]] || die "uso: vik run <fases.md> [--pr]"
+[[ -n $DOC ]] || die "uso: tvk run <fases.md> [--pr]"
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "não é um repositório git."
 [[ -f $DOC ]] || die "documento de fases não encontrado: $DOC"
@@ -242,7 +242,7 @@ done
 mapfile -t PHASES < <(grep -oE '^## Fase [0-9]+' "$(doc_file)" | awk '{print $3}')
 ((${#PHASES[@]} > 0)) || die "o documento não tem fases ('## Fase N')."
 
-# `vik` and the roadmap register the run before calling this script.
+# `tvk` and the roadmap register the run before calling this script.
 if ((!PLAN_ONLY)) && [[ -z ${TORVIK_RUN_ID:-} ]]; then
   TORVIK_RUN_ID=$(node "$HISTORY_TOOL" start $$ "$DOC") || fatal "não consegui registrar a execução no banco."
   export TORVIK_RUN_ID
@@ -377,7 +377,7 @@ case $PLAN in
     log "Criando a branch $PLAN_BRANCH a partir de $PLAN_START."
     restart_on -c "$PLAN_BRANCH" "$PLAN_START"
     ;;
-  ask) die "$PLAN_NOTE Defina RALPH_BRANCH=base, current ou here, ou rode o vik sem argumentos." ;;
+  ask) die "$PLAN_NOTE Defina RALPH_BRANCH=base, current ou here, ou rode o tvk sem argumentos." ;;
   *) die "$PLAN_NOTE" ;;
 esac
 commit_specs

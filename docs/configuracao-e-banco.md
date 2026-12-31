@@ -45,7 +45,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
 
-O agente também não usa o comando `vik` nem acessa a pasta de instalação nem o banco. Isso não se configura.
+O agente também não usa o comando `tvk` nem acessa a pasta de instalação nem o banco. Isso não se configura.
 
 O `protect` só acrescenta: os bloqueios do harness valem mesmo com ele vazio.
 
@@ -79,7 +79,7 @@ Regras de leitura:
 
 ## Perguntas do init
 
-`vik init` lê o projeto antes e faz só estas:
+`tvk init` lê o projeto antes e faz só estas:
 
 | Pergunta | Quando |
 |---|---|
@@ -87,9 +87,9 @@ Regras de leitura:
 | Tipo, arquitetura e dados pessoais | Se a leitura não respondeu |
 | Roadmap | Se houver mais de um |
 
-O que foi descoberto e os valores padrão aparecem no resumo, onde cada item pode ser corrigido pelo número antes de gravar. `vik init --full` faz todas as perguntas abaixo, e `vik config` altera uma por vez, com as mesmas explicações.
+O que foi descoberto e os valores padrão aparecem no resumo, onde cada item pode ser corrigido pelo número antes de gravar. `tvk init --full` faz todas as perguntas abaixo, e `tvk config` altera uma por vez, com as mesmas explicações.
 
-O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `vik config` altera depois, e os destinatários, que ficam com o `vik notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`. Se a conferência não achar ⛔, quem recebe os avisos ganha uma mensagem com a configuração aplicada; se achar, ela sai no primeiro `vik doctor` sem ⛔.
+O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `tvk config` altera depois, e os destinatários, que ficam com o `tvk notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`. Se a conferência não achar ⛔, quem recebe os avisos ganha uma mensagem com a configuração aplicada; se achar, ela sai no primeiro `tvk doctor` sem ⛔.
 
 | Tema | Perguntas |
 |---|---|

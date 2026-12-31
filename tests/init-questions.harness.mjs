@@ -1,4 +1,4 @@
-// What `vik init` still asks after reading the project, how it explains each
+// What `tvk init` still asks after reading the project, how it explains each
 // question, and the summary where an answer can be corrected.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -137,7 +137,7 @@ describe('explicação de cada pergunta', () => {
   it('sem a explicação, dá erro em vez de perguntar sem ela', () =>
     assert.throws(() => explain({ where: ['novo'], name: 'Novo' }), /Novo/));
 
-  it('é a mesma no --full e no vik config', () => {
+  it('é a mesma no --full e no tvk config', () => {
     const answers = [
       '', '', '', 'n', '', '', '', '', // name to the lists of the environment
       ...Array(20).fill(''),

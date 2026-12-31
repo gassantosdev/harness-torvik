@@ -163,7 +163,7 @@ describe('arquivo que não dá para ler', () => {
       }));
 });
 
-describe('vik init mostra a leitura', () => {
+describe('tvk init mostra a leitura', () => {
   it('as descobertas, com a origem, vêm antes da primeira pergunta', () =>
     withProject(
       {

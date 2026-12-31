@@ -21,7 +21,7 @@ const REMOTE = 'DATABASE_URL=postgres://loja:senha@db.example.com/loja\n';
 const LOCAL = 'DATABASE_URL=postgres://loja:senha@localhost/loja\n';
 const NEXT = { 'package.json': manifest({ lint: 'eslint .' }, { next: '^16' }), '.gitignore': '.env\n' };
 const WITH_DATABASE = { ...NEXT, '.env.example': 'DATABASE_URL=\n' };
-const WHEN_FIXED = /A mensagem com a configuração sai quando o `vik doctor` passar/;
+const WHEN_FIXED = /A mensagem com a configuração sai quando o `tvk doctor` passar/;
 
 const [ALL, IMPORTANT] = ['1', '2'];
 /** Name, architecture, personal data and confirmation. */
@@ -57,7 +57,7 @@ describe('conteúdo', () => {
 🌿 Git: parte de main · abre PR
 🛡️ Proteções: dados pessoais · variáveis escondidas do agente
 🔔 Avisos: WhatsApp (2), Discord (1)
-👉 Para alterar, use \`vik config\`.`,
+👉 Para alterar, use \`tvk config\`.`,
     ));
 
   it('o que não foi configurado não aparece', () => {
@@ -115,7 +115,7 @@ async function withInit(files, check) {
   }
 }
 
-describe('fim do vik init', () => {
+describe('fim do tvk init', () => {
   it('sem erro, mesmo com observações do doctor: chega uma mensagem, no formato do evento', () =>
     withInit(NEXT, ({ project, webhook, init }) => {
       const { code, output } = init();
@@ -210,7 +210,7 @@ describe('com erro no init', () => {
     }));
 });
 
-it('projeto configurado antes: nem o vik doctor nem o vik config enviam', () =>
+it('projeto configurado antes: nem o tvk doctor nem o tvk config enviam', () =>
   withInit({ ...NEXT, 'torvik.config.json': JSON.stringify({ ...CONFIG, checks: [] }) }, ({ project, webhook, vik }) => {
     project.write('../home/.config/torvik/.env', `RALPH_WEBHOOK_URL=${webhook.url}\n`);
     vik(['notify'], ['2', ...DISCORD, ALL, 's', '1']);

@@ -81,7 +81,7 @@ function draw(clear) {
 function redraw() {
   execution = findExecution(ROOT);
   if (!execution) {
-    console.log('Nenhuma execução encontrada neste projeto. Use `vik run` para começar.');
+    console.log('Nenhuma execução encontrada neste projeto. Use `tvk run` para começar.');
     return 1;
   }
   const { isRunning, status } = execution;
@@ -122,7 +122,7 @@ function leave(code) {
 
 function close() {
   leave(execution.isRunning ? 0 : 1);
-  if (execution.isRunning) console.log('A execução continua. Use `vik watch` para reabrir e `vik stop` para parar.');
+  if (execution.isRunning) console.log('A execução continua. Use `tvk watch` para reabrir e `tvk stop` para parar.');
 }
 
 function onQuestionKey(data) {

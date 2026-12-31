@@ -1,4 +1,4 @@
-// `vik` without arguments: asks what to run and starts it in the background.
+// `tvk` without arguments: asks what to run and starts it in the background.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';

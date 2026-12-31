@@ -107,10 +107,10 @@ export function createRepository(files) {
     dir,
     /** The environment of the commands, for a process the test starts itself. */
     env: () => ({ ...cleanEnv(), RALPH_AGENT_CMD: FAKE_AGENT, RALPH_NOTIFY_CMD: '', FAKE_RUNS: runs, FAKE_MODE: 'pass', RALPH_QUOTA_RETRY: '1', ...dataEnv }),
-    /** `vik`, from a folder of the project. */
+    /** `tvk`, from a folder of the project. */
     vik: (args, env = {}, folder = '.') =>
       execute(process.execPath, [path.join(ROOT, 'bin/torvik.mjs'), ...args], env, undefined, folder),
-    /** `vik` with one answer per line. */
+    /** `tvk` with one answer per line. */
     vikWith: (args, answers, env = {}) =>
       execute(process.execPath, [path.join(ROOT, 'bin/torvik.mjs'), ...args], env, answers.map((answer) => `${answer}\n`).join('')),
     /** A script of the harness, from the project. */

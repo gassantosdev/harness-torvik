@@ -72,7 +72,7 @@ describe('template', () => {
 🧩 Fase: 2/4 · Cabeçalho flutuante
 🔁 Tentativa: 3 de 3
 ⚠️ Motivo: revisão reprovada: o menu não fecha com Esc
-👉 Responda em \`vik watch\`. Sem resposta, segue para a próxima.`,
+👉 Responda em \`tvk watch\`. Sem resposta, segue para a próxima.`,
     ],
     [
       'aguardando você, por aprovação',
@@ -80,7 +80,7 @@ describe('template', () => {
       { ...failed, kind: 'approval' },
       `❓ Aguardando a sua aprovação até 12:00
 📋 Funcionalidade: 1/11 · Formulário de contato
-👉 Aprove o documento de fases ou responda em \`vik watch\`. Sem resposta, segue para a próxima.`,
+👉 Aprove o documento de fases ou responda em \`tvk watch\`. Sem resposta, segue para a próxima.`,
     ],
     [
       'execução concluída',
@@ -100,7 +100,7 @@ describe('template', () => {
 ⚠️ Motivo: npm test falhou
 📊 Entregues: 0 de 11
 ⏱️ Na execução: 2 h 10 min · 💰 US$ 18,40
-👉 Corrija e rode \`vik run\`: continua de onde parou.`,
+👉 Corrija e rode \`tvk run\`: continua de onde parou.`,
     ],
     ['teste', 'test', {}, '🔔 Teste\nOs avisos do Torvik vão chegar aqui.'],
   ])
@@ -124,7 +124,7 @@ describe('template', () => {
   });
 
   it('sem roadmap, o comando leva o documento', () =>
-    assert.match(textOf('run.failed', { reason: 'x', document: 'docs/fases.md' }), /rode `vik run docs\/fases\.md`: continua/));
+    assert.match(textOf('run.failed', { reason: 'x', document: 'docs/fases.md' }), /rode `tvk run docs\/fases\.md`: continua/));
 
   it('tentada de novo pelo menu: o máximo acompanha a contagem', () =>
     assert.match(textOf('phase.completed', { feature: FEATURE, phase: PHASE, attempt: { number: 4, max: 3 } }), /Tentativa: 4 de 6/));
@@ -301,7 +301,7 @@ describe('avisos de uma execução', () => {
       const [end] = received(webhook);
       assert.deepEqual(labels(end), ['Motivo', 'Na execução']);
       assert.match(lineOf(end, 'Motivo'), /^Phases: há mudanças não commitadas/);
-      assert.match(end.action, /`vik run \.harness\/phases\.md`/);
+      assert.match(end.action, /`tvk run \.harness\/phases\.md`/);
     }));
 
   it('revisão reprovada: o primeiro problema', () =>

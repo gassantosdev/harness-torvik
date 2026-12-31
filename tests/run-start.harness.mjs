@@ -51,7 +51,7 @@ describe('conteúdo', () => {
 2. Logo em 3D
 ⏸️ Ficam de fora: 1
 • Área do cliente
-👉 Acompanhe com \`vik watch\`.`,
+👉 Acompanhe com \`tvk watch\`.`,
     ));
 
   it('nada fica de fora: a parte não existe', () => assert.deepEqual(composed(['Alfa']).lines.map(({ label }) => label), ['Funcionalidades']));

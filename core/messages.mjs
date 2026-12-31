@@ -83,16 +83,16 @@ const WAITING_ANSWER = {
   symbol: '❓',
   status: ({ until }) => `Aguardando você até ${whenOf(until)}`,
   lines: ['feature', 'phase', 'attempt', 'reason'],
-  action: () => `Responda em \`vik watch\`. ${NEXT}`,
+  action: () => `Responda em \`tvk watch\`. ${NEXT}`,
   title: ({ feature }) => `${feature.name} falhou: o que fazer?`,
   details: ({ message, until }) =>
-    [message, `Responda em \`vik watch\`. Sem resposta, segue adiante às ${timeOf(until)}.`].filter(Boolean).join('\n'),
+    [message, `Responda em \`tvk watch\`. Sem resposta, segue adiante às ${timeOf(until)}.`].filter(Boolean).join('\n'),
 };
 const WAITING_APPROVAL = {
   ...WAITING_ANSWER,
   status: ({ until }) => `Aguardando a sua aprovação até ${whenOf(until)}`,
   lines: ['feature'],
-  action: () => `Aprove o documento de fases ou responda em \`vik watch\`. ${NEXT}`,
+  action: () => `Aprove o documento de fases ou responda em \`tvk watch\`. ${NEXT}`,
   title: ({ feature }) => `${feature.name} espera a sua aprovação`,
 };
 
@@ -102,7 +102,7 @@ const TEMPLATES = {
     symbol: '🚀',
     status: () => 'Execução iniciada',
     lines: ['runs', 'out', 'document'],
-    action: () => 'Acompanhe com `vik watch`.',
+    action: () => 'Acompanhe com `tvk watch`.',
     title: () => 'Execução iniciada',
   },
   'phase.completed': {
@@ -139,8 +139,8 @@ const TEMPLATES = {
     symbol: '❌',
     status: () => 'Execução parada',
     lines: ['feature', 'phase', 'reason', 'delivered', 'inRun'],
-    // Without a document, `vik run` runs the roadmap.
-    action: ({ document }) => `Corrija e rode \`vik run${document ? ` ${document}` : ''}\`: continua de onde parou.`,
+    // Without a document, `tvk run` runs the roadmap.
+    action: ({ document }) => `Corrija e rode \`tvk run${document ? ` ${document}` : ''}\`: continua de onde parou.`,
     title: () => 'A execução parou',
     details: (facts) => `${facts.message}\n${spent(facts)}`,
   },
@@ -148,7 +148,7 @@ const TEMPLATES = {
     symbol: '⚙️',
     status: () => 'Harness configurado',
     lines: SETTINGS.map(([key]) => key),
-    action: () => 'Para alterar, use `vik config`.',
+    action: () => 'Para alterar, use `tvk config`.',
     title: () => 'Harness configurado',
   },
   test: {

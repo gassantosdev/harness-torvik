@@ -1,5 +1,5 @@
 // What depends on the user before a run. The doctor puts it together with the
-// rest, and `vik run`, the menu, `vik doctor` and `vik init` show the same list.
+// rest, and `tvk run`, the menu, `tvk doctor` and `tvk init` show the same list.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -125,7 +125,7 @@ function findUnapproved(rows, { base, branch }) {
 
 export function checkDocuments({ config, document }) {
   if (!isRoadmap(document) && (!existsSync(document) || phasesOf(document).length === 0))
-    return [note(`Ainda não há roadmap em ${document}. Use \`vik refine\`.`)];
+    return [note(`Ainda não há roadmap em ${document}. Use \`tvk refine\`.`)];
   try {
     const drafts = findUnapproved(readRows(document), config.git).map(({ row, dependents, leavesOthers }) => ({
       level: 'feature',

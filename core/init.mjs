@@ -1,4 +1,4 @@
-// `vik init`: looks at the project, asks what it cannot know and writes
+// `tvk init`: looks at the project, asks what it cannot know and writes
 // torvik.config.json. Nothing is written before the last answer.
 //
 // Usage (called by cli.mjs only):
@@ -34,7 +34,7 @@ const succeeds = (...args) => {
 };
 
 function refuse(detected) {
-  if (existsSync(CONFIG_FILE)) throw new Error(`Este projeto já tem o ${CONFIG_FILE}. Use \`vik config\` para alterar.`);
+  if (existsSync(CONFIG_FILE)) throw new Error(`Este projeto já tem o ${CONFIG_FILE}. Use \`tvk config\` para alterar.`);
   if (detected.manager !== 'npm')
     throw new Error(`Este projeto usa ${detected.manager}. Por enquanto, o Torvik só funciona com npm.`);
   if (!detected.hasManifest && !detected.isEmpty)
@@ -129,7 +129,7 @@ async function main() {
   await reportSettings(root, printReport(root), { isNew: true });
   console.log('\nPróximo passo:');
   if (detected.isEmpty) console.log('  Confira o fases-base.md e aprove com "**Status:** aprovada" no topo.');
-  console.log('  `vik refine` escreve o roadmap e as fases com você, e `vik run` executa.');
+  console.log('  `tvk refine` escreve o roadmap e as fases com você, e `tvk run` executa.');
   if (!isCommitted && valueAt(config, ['git', 'visible']) !== false) console.log('  Commite os arquivos novos antes de rodar.');
 }
 

@@ -1,4 +1,4 @@
-// `vik config`: shows the answers and changes one at a time. The webhook is not
+// `tvk config`: shows the answers and changes one at a time. The webhook is not
 // in torvik.config.json: it belongs to the machine.
 import { readFileSync, writeFileSync } from 'node:fs';
 

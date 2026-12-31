@@ -4,7 +4,7 @@
   "private": true,
   "description": "Harness para o Claude Code usado por vários projetos",
   "bin": {
-    "vik": "bin/torvik.mjs",
+    "tvk": "bin/torvik.mjs",
     "torvik": "bin/torvik.mjs"
   },
   "engines": {

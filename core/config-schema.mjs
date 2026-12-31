@@ -110,7 +110,7 @@ const FIELDS = {
   projectId: word,
   name: nullable(line),
   preset: oneOf('nestjs', 'nextjs'),
-  architecture: nullable(scalar('string', isArchitecture, 'use um nome da lista do `vik config`, ou um documento .md do projeto')),
+  architecture: nullable(scalar('string', isArchitecture, 'use um nome da lista do `tvk config`, ou um documento .md do projeto')),
   personalData: flag,
   tasks: shape({ source: oneOf('files'), roadmap: projectPath }),
   git: shape({

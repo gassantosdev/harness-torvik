@@ -60,6 +60,24 @@ describe('eventos', () => {
     });
   });
 
+  it('relógio que volta no tempo: o aviso sai, com duração zero', async () => {
+    const webhook = await openWebhook();
+    await withProject(phases(), (repository) => {
+      assert.equal(repository.loop().code, 0);
+      const runId = inDatabase(repository, (db) => {
+        const future = Date.now() + 3_600_000;
+        db.prepare('UPDATE runs SET started_at = ?').run(future);
+        db.prepare('UPDATE attempts SET started_at = ?').run(future);
+        return db.prepare('SELECT id FROM runs').get().id;
+      });
+      for (const type of ['phase.completed', 'run.completed']) {
+        const { output } = repository.node(['core/notifications.mjs', type, '', '.harness/phases.md'], { ...webhook.env, TORVIK_RUN_ID: String(runId) });
+        assert.equal(output, '');
+      }
+      assert.deepEqual(webhook.received().map(({ body }) => [body.type, body.durationMs]), [['phase.completed', 0], ['run.completed', 0]]);
+    });
+  });
+
   it('roadmap: um aviso por funcionalidade e o resumo final', async () => {
     const webhook = await openWebhook();
     await withProject(roadmapOf([['alfa', '—'], ['beta', '1']]), (repository) => {

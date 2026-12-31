@@ -1,4 +1,4 @@
-// What was found out about the project, as `vik init` shows it.
+// What was found out about the project, as `tvk init` shows it.
 import { architecturesOf } from './architectures.mjs';
 import { PRESETS } from './config-questions.mjs';
 

@@ -58,7 +58,7 @@ describe('de onde vêm o endereço e a chave', () => {
     const project = await openWebhook();
     withRepository(ignored, (repository) => {
       for (const name of ['.env.local', '.env']) repository.write(name, `RALPH_WEBHOOK_URL=${project.url}\n`);
-      assert.match(repository.loop(ON).output, /sem notificação: .*`vik config`/);
+      assert.match(repository.loop(ON).output, /sem notificação: .*`tvk config`/);
       assert.deepEqual(project.received(), []);
     });
   });
@@ -73,7 +73,7 @@ describe('de onde vêm o endereço e a chave', () => {
   });
 });
 
-describe('vik init', () => {
+describe('tvk init', () => {
   it('sem configuração: pede os dois, grava e testa no endereço informado', async () => {
     const webhook = await openWebhook();
     withProject(NEXT, (project) => {
@@ -119,7 +119,7 @@ describe('vik init', () => {
     }));
 });
 
-describe('vik config', () => {
+describe('tvk config', () => {
   it('grava no arquivo do Torvik, e o próximo envio de outro projeto já usa', async () => {
     const webhook = await openWebhook();
     withProject(CONFIGURED, (project) => {
@@ -187,7 +187,7 @@ describe('vik config', () => {
 
 const hasScript = spawnSync('script', ['--version']).status === 0;
 describe('chave em um terminal de verdade', { skip: !hasScript && 'sem o comando script' }, () => {
-  /** `vik config` in a terminal, already at the question of the key. */
+  /** `tvk config` in a terminal, already at the question of the key. */
   async function openKeyQuestion(project) {
     const option = optionOf(project);
     const env = { ...process.env, ...ON, HOME: project.home, TERM: 'xterm' };

@@ -1,4 +1,4 @@
-// The answers of `vik init`: what was read, what the user answered and what
+// The answers of `tvk init`: what was read, what the user answered and what
 // is a default, in a summary where each one can be corrected.
 import { randomUUID } from 'node:crypto';
 
@@ -41,7 +41,7 @@ export async function askAll(ask, detected, isFull) {
   return { config, groups };
 }
 
-/** The numbers are the ones of `vik config`, and do not change after a correction. */
+/** The numbers are the ones of `tvk config`, and do not change after a correction. */
 function printSummary({ config, groups }, detected) {
   console.log(`\nVai para o ${CONFIG_FILE}:`);
   for (const group of [FOUND, ANSWERED, DEFAULT]) {

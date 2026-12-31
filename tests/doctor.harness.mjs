@@ -27,7 +27,7 @@ function diagnose(files, changes, expected, { env, prepare } = {}) {
 const trust = ({ dir, home }) =>
   writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [dir]: { hasTrustDialogAccepted: true } } }));
 
-describe('vik doctor', () => {
+describe('tvk doctor', () => {
   it('projeto pronto', () =>
     diagnose({}, {}, { code: 0, shows: [/Nada impede/, /Ainda não há roadmap/], hides: [/⛔|confiável/] }, { prepare: trust }));
   it('comando que o harness nega ao agente', () =>

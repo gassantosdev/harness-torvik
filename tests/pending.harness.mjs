@@ -1,4 +1,4 @@
-// What depends on the user, listed before a run: the same in `vik run`, `vik doctor` and `vik init`.
+// What depends on the user, listed before a run: the same in `tvk run`, `tvk doctor` and `tvk init`.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -42,7 +42,7 @@ describe('a lista', () => {
       },
     ));
 
-  it('o vik init mostra a mesma lista, sem perguntar', () => {
+  it('o tvk init mostra a mesma lista, sem perguntar', () => {
     const files = Object.fromEntries(
       Object.entries(pendingFiles([['alfa', '—'], ['beta', '—']], { drafts: ['beta'], before: 'Criar a conta no Stripe.' })).map(([file, text]) => [
         file.replace('.harness/', 'docs/'),

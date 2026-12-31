@@ -127,9 +127,9 @@ describe('resultado por destinatário', () => {
     }));
 });
 
-describe('vik notify diz o que aconteceu', () => {
+describe('tvk notify diz o que aconteceu', () => {
   const CASES = [
-    ['chave recusada', [403], /o n8n recusou a chave\. .*`vik config`/],
+    ['chave recusada', [403], /o n8n recusou a chave\. .*`tvk config`/],
     ['workflow não encontrado', [404], /o n8n não encontrou o workflow\. .*endereço/],
     ['canal desconectado', [200, { refused: { discord: 'channel-disconnected' } }], /o canal está desconectado\. Conecte/],
     ['credencial do canal', [200, { refused: { discord: 'channel-credential-refused' } }], /o canal recusou a credencial do n8n\. Corrija/],

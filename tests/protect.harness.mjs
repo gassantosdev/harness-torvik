@@ -98,22 +98,32 @@ describe('o próprio Torvik, no loop', () => {
     'rm ~/.local/share/torvik/torvik.db',
     'sqlite3 $HOME/.local/share/torvik/torvik.db "update runs"',
     'cd ~ && cat .local/share/torvik/torvik.db',
-    'vik stop',
     'npm test && torvik pause',
-    'FOO=1 npx vik run',
-    'bash -c "vik stop"',
-    '/usr/local/bin/vik stop',
+    // `vik` is the old name: it may still be installed on some machine.
+    ...['tvk', 'torvik', 'vik'].flatMap((name) => [
+      `${name} run`,
+      `FOO=1 npx ${name} run`,
+      `sh -c "${name} run"`,
+      `bash -c '${name} stop'`,
+      `/usr/local/bin/${name} stop`,
+    ]),
   ])
     it(`bloqueia: ${command.replaceAll(ROOT, '<torvik>')}`, () => assert.equal(status(command), 2));
   for (const command of [
-    'cat src/vik.ts',
+    'cat src/tvk.ts',
+    'cat tvk.md',
+    './tvk.md',
     'grep -rn torvik src',
     'mkdir -p src/torvik',
     'ls ~/.local/share/outro',
     `ls ${ROOT}-outro`,
   ])
     it(`permite: ${command.replaceAll(ROOT, '<torvik>')}`, () => assert.equal(status(command), 0));
-  it('fora do loop, nada disso é bloqueado', () => assert.equal(status('vik stop', {}), 0));
+  it('fora do loop, nada disso é bloqueado', () => assert.equal(status('tvk stop', {}), 0));
+  it('a recusa cita o nome atual', () => {
+    const env = { RALPH_LOOP: '1', CLAUDE_PROJECT_DIR: PROJECT };
+    assert.match(call('Bash', { command: 'vik run' }, env).stderr, /o comando tvk é só do usuário/);
+  });
 
   it('ferramentas de arquivo também não chegam lá', () => {
     for (const tool of ['Read', 'Edit', 'Write'])
@@ -122,11 +132,11 @@ describe('o próprio Torvik, no loop', () => {
         assert.equal(call(tool, { file_path }, env).status, 2);
       }
   });
-  it('um script que chama o vik é recusado, e a execução segue', () =>
+  it('um script que chama o tvk é recusado, e a execução segue', () =>
     withRepository(phases(), (repository) => {
       const { code, output } = repository.loop({ FAKE_MODE: 'run-vik' });
       assert.equal(code, 0, output);
-      assert.match(repository.read('.ralph/vik.log'), /não pode ser usado de dentro de uma execução/);
+      assert.match(repository.read('.ralph/vik.log'), /O tvk não pode ser usado de dentro de uma execução/);
     }));
   for (const mode of ['erase-database', 'change-database'])
     it(`banco alterado durante a sessão para o loop: ${mode}`, () =>

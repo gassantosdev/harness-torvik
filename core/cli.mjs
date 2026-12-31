@@ -1,4 +1,4 @@
-// The commands of `vik`. Each one works from any folder of the project.
+// The commands of `tvk`. Each one works from any folder of the project.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,7 +21,7 @@ import { settlePending } from './start.mjs';
 const CORE = import.meta.dirname;
 const HARNESS = path.resolve(CORE, '..');
 const RUN_OPTIONS = ['--pr', '--restart'];
-const LEAVE_HINT = 'Use `vik watch` para acompanhar e `vik stop` para parar.';
+const LEAVE_HINT = 'Use `tvk watch` para acompanhar e `tvk stop` para parar.';
 
 function findRoot() {
   try {
@@ -111,7 +111,7 @@ function ps() {
 function pause(paused) {
   const { root } = requireRunning();
   setPaused(root, paused);
-  console.log(paused ? 'Vai pausar antes da próxima etapa. Use `vik resume` para continuar.' : 'Continuando.');
+  console.log(paused ? 'Vai pausar antes da próxima etapa. Use `tvk resume` para continuar.' : 'Continuando.');
   return 0;
 }
 
@@ -120,8 +120,8 @@ async function stop() {
   requestStop(execution);
   console.log('Parando...');
   if (!(await waitForEnd(execution.root)))
-    throw new Error('A execução ainda não encerrou. Confira com `vik ps` e tente de novo.');
-  console.log('Execução parada. `vik run` retoma da fase que faltou.');
+    throw new Error('A execução ainda não encerrou. Confira com `tvk ps` e tente de novo.');
+  console.log('Execução parada. `tvk run` retoma da fase que faltou.');
   return 0;
 }
 
@@ -157,7 +157,7 @@ const HANDLERS = {
 
 export function main([command, ...args]) {
   // Also reached by a script of the project, which the hook does not see.
-  if (process.env.RALPH_LOOP === '1') throw new Error('O vik não pode ser usado de dentro de uma execução.');
+  if (process.env.RALPH_LOOP === '1') throw new Error('O tvk não pode ser usado de dentro de uma execução.');
   if (command === undefined) return runScript('menu.mjs', [], requireRoot());
   if (['-h', '--help'].includes(command)) return HANDLERS.help();
   if (Object.hasOwn(HANDLERS, command)) return HANDLERS[command](args);

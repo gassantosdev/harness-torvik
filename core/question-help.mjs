@@ -1,5 +1,5 @@
-// Why each question matters, an example and what to answer. `vik init` and
-// `vik config` show the same text. It fits four lines of 80 columns: a line
+// Why each question matters, an example and what to answer. `tvk init` and
+// `tvk config` show the same text. It fits four lines of 80 columns: a line
 // break here is one on the screen.
 
 /** By field of torvik.config.json: [why, example, advice] */
@@ -40,7 +40,7 @@ const HELP = {
     'sim, para a equipe usar a mesma configuração.',
   ],
   'tasks.roadmap': [
-    'é a lista de funcionalidades que o vik run executa, em ordem.',
+    'é a lista de funcionalidades que o tvk run executa, em ordem.',
     'docs/specs/roadmap.md.',
     'o que já existe. Se ficar fora do Git, use .harness/.',
   ],

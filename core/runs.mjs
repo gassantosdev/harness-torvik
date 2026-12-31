@@ -8,7 +8,7 @@ import { database, transaction } from './database.mjs';
 import { projectNameOf } from './names.mjs';
 import { lastActivity } from './progress.mjs';
 
-export const ALREADY_RUNNING = 'Já há uma execução neste projeto. Use `vik watch` para ver ou `vik stop` para parar.';
+export const ALREADY_RUNNING = 'Já há uma execução neste projeto. Use `tvk watch` para ver ou `tvk stop` para parar.';
 /** The words of loop.sh, which may come after the name of the feature. */
 export const STOPPED_BY_USER = 'parado pelo usuário.';
 
