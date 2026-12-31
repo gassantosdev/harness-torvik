@@ -175,7 +175,7 @@ function markLate(event, createdAt) {
 
 /** Sends what is waiting, oldest first. Returns the last problem, or null. */
 export async function deliverPending(root, projectId) {
-  if (isDisabled() || !hasDestination(root)) return null;
+  if (isDisabled() || !hasDestination()) return null;
   const db = database();
   const recipients = listRecipients(root);
   let problem = null;
@@ -218,7 +218,7 @@ export async function notify(runId, type, options = {}) {
     const db = database();
     const { run } = readContext(db, runId, null);
     // With no address there will be no one to send it to later.
-    if (!hasDestination(run.root)) return;
+    if (!hasDestination()) return;
     const event = buildEvent(db, runId, type, options);
     const errors = findEventErrors({ ...event, recipients: [] });
     if (errors.length > 0) throw new Error(`evento inválido: ${errors.join(', ')}`);

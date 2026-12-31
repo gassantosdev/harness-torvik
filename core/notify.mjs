@@ -6,7 +6,7 @@ import { loadConfig } from './config.mjs';
 import { deliverPending, sendTest } from './notifications.mjs';
 import { addRecipient, cleanAddress, listRecipients, maskAddress, PLATFORMS, removeRecipient } from './recipients.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
-import { hasDestination, machineFile } from './webhook.mjs';
+import { hasDestination } from './webhook.mjs';
 
 const SCOPES = { all: 'todos os avisos', important: 'só quando precisa de você ou termina' };
 const describe = ({ platform, address, scope }) => `${PLATFORMS[platform].label} ${maskAddress(address)}: ${SCOPES[scope]}`;
@@ -20,8 +20,8 @@ async function choose(ask, question, options) {
 
 /** Null when it arrived; otherwise what to tell the user. */
 async function test(ask, root, recipient) {
-  if (!hasDestination(root)) {
-    console.log(`Ainda não dá para testar. Escreva RALPH_WEBHOOK_URL e RALPH_WEBHOOK_KEY em ${machineFile()} e use \`vik notify\`.`);
+  if (!hasDestination()) {
+    console.log('Ainda não dá para testar. Configure o webhook com `vik config` e volte ao `vik notify`.');
     return true;
   }
   const problem = await sendTest(root, path.basename(root), recipient);

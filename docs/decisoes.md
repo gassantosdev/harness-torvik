@@ -194,7 +194,7 @@ Decidido em 30/12/2026, na etapa 6.
 - **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow ignora versão que não conhece e ID que já recebeu.
 - **Entrega:** o evento fica no banco até o webhook aceitar. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
 - **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
-- **Endereço e chave do webhook:** `~/.config/torvik/.env` vale para a máquina toda; o `.env.local` do projeto vence. O init não pede a chave, para ela não passar pela tela.
+- **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `vik init` pede os dois a quem quer avisos, e o `vik config` altera. A digitação da chave é oculta.
 - **Workflow:** arquivo novo no repositório `n8n`, no caminho `torvik-events`. O antigo continua para os projetos que ainda não trocaram e só entende fase entregue e fim.
 - **Meta:** o texto livre só chega dentro da janela de 24 h. Fora dela, é preciso um modelo aprovado.
 

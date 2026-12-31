@@ -14,24 +14,27 @@ const TIMEOUT_MS = 5000;
 export const machineFile = () =>
   path.join(process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config'), 'torvik/.env');
 
-function readVariable(name, root) {
-  if (process.env[name]) return process.env[name];
-  for (const file of [path.join(root, '.env.local'), path.join(root, '.env'), machineFile()]) {
-    if (!existsSync(file)) continue;
-    const value = readFileSync(file, 'utf8').match(new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)$`, 'm'))?.[1];
-    const text = value?.trim().replace(/^(["'])(.*)\1$/, '$2');
-    if (text) return text;
-  }
-  return '';
+export const URL_VARIABLE = 'RALPH_WEBHOOK_URL';
+export const KEY_VARIABLE = 'RALPH_WEBHOOK_KEY';
+
+export const readMachineText = () => (existsSync(machineFile()) ? readFileSync(machineFile(), 'utf8') : '');
+
+/** What the file of the machine has. */
+export function readSaved(name) {
+  const value = readMachineText().match(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=(.*)$`, 'm'))?.[1];
+  return value?.trim().replace(/^(["'])(.*)\1$/, '$2') ?? '';
 }
+
+/** The files of the project are never read: they belong to its own application. */
+const readVariable = (name) => process.env[name] || readSaved(name);
 
 /** RALPH_NOTIFY_CMD replaces the address: empty turns the notifications off. */
 const customCommand = () => process.env.RALPH_NOTIFY_CMD;
 export const isDisabled = () => customCommand() === '';
-export const hasDestination = (root) => Boolean(customCommand() || readVariable('RALPH_WEBHOOK_URL', root));
+export const hasDestination = () => Boolean(customCommand() || readVariable(URL_VARIABLE));
 
-export const notificationWarning = (root) =>
-  isDisabled() || hasDestination(root) ? null : `sem notificação: defina RALPH_WEBHOOK_URL em ${machineFile()}.`;
+export const notificationWarning = () =>
+  isDisabled() || hasDestination() ? null : 'sem notificação: configure o webhook com `vik config`.';
 
 /** Null when it was accepted, or { message, isOffline }. Never has the address nor the key. */
 export async function send(root, event) {
@@ -40,9 +43,9 @@ export async function send(root, event) {
     const { status } = spawnSync(customCommand(), [event.type], { cwd: root, input: body, timeout: TIMEOUT_MS, stdio: ['pipe', 'ignore', 'ignore'] });
     return status === 0 ? null : { message: 'o comando de notificação falhou', isOffline: true };
   }
-  const key = readVariable('RALPH_WEBHOOK_KEY', root);
+  const key = readVariable(KEY_VARIABLE);
   try {
-    const response = await fetch(readVariable('RALPH_WEBHOOK_URL', root), {
+    const response = await fetch(readVariable(URL_VARIABLE), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Webhook-Key': key } : {}) },
       body,
@@ -56,6 +59,6 @@ export async function send(root, event) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const warning = notificationWarning(process.cwd());
+  const warning = notificationWarning();
   if (warning) console.log(warning);
 }

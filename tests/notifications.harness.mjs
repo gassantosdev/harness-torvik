@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 
 import { openDatabase } from '../core/database.mjs';
 import { findEventErrors } from '../core/notifications.mjs';
@@ -11,39 +9,14 @@ import { cleanAddress, maskAddress } from '../core/recipients.mjs';
 import { phases } from './loop-support.mjs';
 import { isAsking, until, withCountdown, withRun } from './menu-support.mjs';
 import { roadmapOf } from './roadmap-support.mjs';
-import { createRepository, ROOT } from './support.mjs';
+import { createRepository } from './support.mjs';
+import { openWebhook } from './webhook-support.mjs';
 
 const PHONE = '5521987654321';
 const CHANNEL = '123456789012345678';
 const TWO_PHASES = {
   '.harness/phases.md': '## Fase 1: tela\n\n| 1.1 A | t |\n\n## Fase 2: envio\n\n| 2.1 B | t |\n',
 };
-const servers = [];
-
-/** A webhook of its own, so that the tests do not mix their events. */
-async function openWebhook() {
-  const folder = mkdtempSync(path.join(tmpdir(), 'harness-test-webhook-'));
-  servers.push({ folder, child: spawn(process.execPath, [path.join(ROOT, 'tests/fake-webhook.mjs'), folder], { stdio: 'ignore' }) });
-  await until(() => existsSync(path.join(folder, 'port')), 'o webhook abrir');
-  const file = path.join(folder, 'received');
-  const read = () => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
-  return {
-    env: {
-      RALPH_NOTIFY_CMD: undefined,
-      RALPH_WEBHOOK_URL: `http://127.0.0.1:${readFileSync(path.join(folder, 'port'), 'utf8')}/`,
-      RALPH_WEBHOOK_KEY: 'chave-falsa',
-    },
-    answerWith: (status) => writeFileSync(path.join(folder, 'status'), String(status)),
-    received: read,
-    types: () => read().map(({ body }) => body.type),
-  };
-}
-after(() => {
-  for (const { folder, child } of servers) {
-    child.kill();
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
 
 async function withProject(files, check) {
   const repository = createRepository(files);
@@ -203,16 +176,6 @@ describe('entrega', () => {
     await withProject(phases(), (repository) => {
       assert.match(repository.loop({ RALPH_NOTIFY_CMD: undefined }).output, /sem notificação/);
       assert.deepEqual(pending(repository), []);
-    });
-  });
-  it('o endereço pode valer para a máquina toda', async () => {
-    const webhook = await openWebhook();
-    await withProject(phases(), (repository) => {
-      const folder = path.join(repository.dir, '../config/torvik');
-      mkdirSync(folder, { recursive: true });
-      writeFileSync(path.join(folder, '.env'), `RALPH_WEBHOOK_URL="${webhook.env.RALPH_WEBHOOK_URL}"\n`);
-      repository.loop({ RALPH_NOTIFY_CMD: undefined });
-      assert.deepEqual(webhook.types(), ['run.completed']);
     });
   });
 });

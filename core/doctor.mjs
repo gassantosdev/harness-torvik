@@ -13,7 +13,7 @@ import { isApproved, isRoadmap } from './document.mjs';
 import { findRemote } from './local-env.mjs';
 import { listRecipients } from './recipients.mjs';
 import { loadRoadmap } from './roadmap-index.mjs';
-import { isDisabled, notificationWarning } from './webhook.mjs';
+import { isDisabled, KEY_VARIABLE, notificationWarning, URL_VARIABLE } from './webhook.mjs';
 
 const HOOK = path.resolve(import.meta.dirname, '../claude/hooks/pre-tool-use.mjs');
 const error = (message) => ({ level: 'error', message });
@@ -147,12 +147,23 @@ function checkDocuments({ root, config }) {
 
 function checkNotifications({ root }) {
   if (isDisabled()) return [];
-  const problem = notificationWarning(root);
+  const problem = notificationWarning();
   if (problem) return [warning(`${problem[0].toUpperCase()}${problem.slice(1)}`)];
   return listRecipients(root).length > 0 ? [] : [warning('Ninguém recebe os avisos deste projeto. Use `vik notify`.')];
 }
 
-const CHECKS = [checkTools, checkGit, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkDocuments];
+/** They used to be read from there, and would now be a forgotten secret. */
+function checkLeftovers({ root }) {
+  return ['.env.local', '.env'].flatMap((name) => {
+    const file = path.join(root, name);
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    const found = [URL_VARIABLE, KEY_VARIABLE].filter((variable) => new RegExp(`^\\s*(?:export\\s+)?${variable}\\s*=`, 'm').test(text));
+    if (found.length === 0) return [];
+    return [warning(`O ${name} define ${found.join(' e ')}, que o Torvik não lê mais do projeto. Apague de lá e use \`vik config\`.`)];
+  });
+}
+
+const CHECKS = [checkTools, checkGit, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkLeftovers, checkDocuments];
 
 export function diagnose(root) {
   let config;

@@ -36,7 +36,7 @@ Funciona com NestJS e Next.js, usando npm. Na pasta do projeto, ou numa pasta va
 |---|---|
 | `vik` | Abre o menu: escolhe o que rodar e confere a configuração |
 | `vik init [--full]` | Configura o projeto: detecta o que dá e pergunta o resto. Com `--full`, pergunta tudo |
-| `vik config` | Mostra a configuração e altera uma resposta por vez |
+| `vik config` | Mostra a configuração e altera uma resposta por vez, inclusive o webhook dos avisos |
 | `vik notify` | Escolhe quem recebe os avisos deste projeto e envia um teste |
 | `vik doctor` | Confere se o projeto está pronto para rodar, sem gastar cota |
 | `vik refine [pedido]` | Abre o Claude Code para escrever com você o roadmap e as fases |
@@ -85,14 +85,10 @@ Se a execução parar por falha, limite semanal, `vik stop` ou computador deslig
 
 O harness avisa quando uma fase ou funcionalidade é entregue, quando espera a cota ou a sua resposta, e no fim. Quem entrega é um webhook, como o workflow `Torvik Notifications` do n8n, por Discord, Telegram ou WhatsApp.
 
-1. Escreva o endereço em `~/.config/torvik/.env`. Vale para todos os projetos desta máquina, e o `.env.local` de um projeto vence:
+1. O `vik init` pergunta se você quer receber avisos e, se sim, pede o endereço e a chave do webhook. Depois, altere os dois no `vik config`. Se já existem, Enter mantém.
+2. Em seguida, ele pede a plataforma e o destinatário e envia um teste. Depois, isso fica no `vik notify`.
 
-   ```bash
-   RALPH_WEBHOOK_URL=http://localhost:5679/webhook/torvik-events
-   RALPH_WEBHOOK_KEY=<a chave da credencial do webhook>
-   ```
-
-2. No projeto, rode `vik notify`: ele pede a plataforma e o destinatário e envia um teste.
+O endereço e a chave valem para todos os projetos desta máquina e ficam em `~/.config/torvik/.env`, que só o seu usuário pode ler. A chave não aparece na tela. Os arquivos `.env` do projeto não são lidos: se sobrou algo lá, o `vik doctor` avisa. `RALPH_WEBHOOK_URL` e `RALPH_WEBHOOK_KEY` definidas no terminal vencem, só naquela execução.
 
 O destinatário fica no banco local, fora do projeto. Com o n8n fora do ar a execução segue, e os avisos chegam quando ele voltar. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
 

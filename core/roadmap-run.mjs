@@ -83,7 +83,7 @@ class RoadmapRun {
 
   async run() {
     isolate(loadConfig());
-    const warning = notificationWarning(process.cwd());
+    const warning = notificationWarning();
     if (warning) log(`aviso: ${warning}`);
     this.rows = loadRoadmap(this.roadmap);
     this.collectLeftovers();

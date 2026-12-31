@@ -51,6 +51,15 @@ describe('vik doctor', () => {
     diagnose(files, { protect: { localEnv: ['DATABASE_URL'] } }, expected);
     diagnose(files, { protect: { blankEnv: ['DATABASE_URL'] } }, { code: 0, hides: [/DATABASE_URL/] });
   });
+  it('sobra do webhook no projeto: mostra o arquivo e o nome, sem o valor', () => {
+    const files = {
+      '.env.local': 'RALPH_WEBHOOK_URL=https://antigo.example.com/x\nexport RALPH_WEBHOOK_KEY="segredo"\n',
+      '.env': '# RALPH_WEBHOOK_URL=x\nRALPH_WEBHOOK_KEY=segredo\n',
+    };
+    const shows = [/\.env\.local define RALPH_WEBHOOK_URL e RALPH_WEBHOOK_KEY/, /\.env define RALPH_WEBHOOK_KEY/];
+    diagnose(files, {}, { code: 0, shows, hides: [/segredo|antigo\.example/, /\.env define RALPH_WEBHOOK_URL/] });
+    diagnose({ '.env': 'PORT=3000\n' }, {}, { code: 0, hides: [/RALPH_WEBHOOK/] });
+  });
   it('pasta não confiável', () => diagnose({}, {}, { code: 0, shows: [/não é confiável no Claude Code/] }));
   it('branch base, configuração e roadmap com erro', () => {
     diagnose({}, { git: { base: 'develop' } }, { code: 1, shows: [/branch base não existe: develop/] });
