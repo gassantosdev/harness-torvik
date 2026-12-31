@@ -250,15 +250,13 @@ export async function notify(runId, type, options = {}) {
   }
 }
 
-/** Only to one recipient, and not kept: the user is looking. Returns { cause, isConfirmed }. */
-export async function sendTest(root, project, recipient) {
-  const event = {
+/** Not kept: the user is looking. Returns what `send` does. */
+export function sendTest(root, project, recipients) {
+  return send(root, {
     ...{ version: EVENT_VERSION, id: randomUUID(), type: 'test', createdAt: new Date().toISOString() },
     ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null },
-    ...{ title: 'Mensagem de teste', details: 'Os avisos do Torvik vão chegar aqui.', recipients: [toPayload(recipient)] },
-  };
-  const { causes, isConfirmed } = await send(root, event);
-  return { cause: causes[0], isConfirmed };
+    ...{ title: 'Mensagem de teste', details: 'Os avisos do Torvik vão chegar aqui.', recipients: recipients.map(toPayload) },
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

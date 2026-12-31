@@ -13,7 +13,8 @@ import { openWebhook } from './webhook-support.mjs';
 
 const PHONE = '5521987654321';
 const CHANNEL = '123456789012345678';
-const PRIVATE = [PHONE, CHANNEL, 'chave-falsa'];
+const OTHER_CHANNEL = '987654321987654321';
+const PRIVATE = [PHONE, CHANNEL, OTHER_CHANNEL, 'chave-falsa'];
 const OFFLINE = 'http://127.0.0.1:9/';
 const ACCEPTED = { refused: {} };
 /** Add, the platform, the address and every notification. */
@@ -99,7 +100,7 @@ describe('resultado por destinatário', () => {
       const rows = 'SELECT platform, deliveries.delivered_at IS NOT NULL AS isDelivered, error FROM deliveries JOIN recipients ON recipients.id = recipient_id ORDER BY platform';
       assert.deepEqual(query(repository, rows), [
         { platform: 'discord', isDelivered: 0, error: 'channel-disconnected' },
-        { platform: 'whatsapp-evolution', isDelivered: 1, error: null },
+        { platform: 'whatsapp', isDelivered: 1, error: null },
       ]);
       assert.equal(countPending(repository), 1);
 
@@ -107,7 +108,7 @@ describe('resultado por destinatário', () => {
       const again = register(repository, webhook);
       register(repository, webhook);
       const [first, second, ...others] = events(webhook);
-      assert.deepEqual([platforms(first), platforms(second), others], [['discord', 'whatsapp-evolution'], ['discord'], []]);
+      assert.deepEqual([platforms(first), platforms(second), others], [['discord', 'whatsapp'], ['discord'], []]);
       assert.equal(first.id, second.id);
       assert.equal(countPending(repository), 0);
       for (const text of [output, again.output, JSON.stringify(query(repository, 'SELECT error FROM deliveries'))]) hidesPrivate(text);
@@ -151,10 +152,10 @@ describe('vik notify diz o que aconteceu', () => {
   it('destinatário inválido: oferece corrigir', () =>
     withProject((repository, webhook) => {
       webhook.answerWith(200, { refused: { discord: 'invalid-recipient' } });
-      const { output } = register(repository, webhook, ...DISCORD, 's', ...WHATSAPP.slice(1), ARRIVED);
+      const { output } = register(repository, webhook, ...DISCORD, 's', OTHER_CHANNEL, 'n');
       assert.match(output, /o canal não aceitou o destinatário\. Confira/);
-      assert.match(output, /Cadastrado: WhatsApp/);
-      assert.deepEqual(query(repository, 'SELECT platform FROM recipients'), [{ platform: 'whatsapp-evolution' }]);
+      assert.match(output, /mantido sem confirmação: Discord …4321/);
+      assert.deepEqual(query(repository, 'SELECT address FROM recipients'), [{ address: OTHER_CHANNEL }]);
     }));
 
   it('n8n fora do ar ou sem endereço: mantém sem confirmação', () =>
@@ -174,7 +175,7 @@ describe('vik notify diz o que aconteceu', () => {
       assert.equal(countPending(repository), 0);
       webhook.answerWith(200, ACCEPTED);
       const { output } = register(repository, webhook, ...WHATSAPP, ARRIVED);
-      assert.match(output, /O canal aceitou a mensagem de teste/);
+      assert.match(output, /WhatsApp …4321: o canal aceitou a mensagem de teste/);
       assert.doesNotMatch(output, unconfirmed);
     }));
 });

@@ -13,7 +13,6 @@ import { createRepository } from './support.mjs';
 import { openWebhook } from './webhook-support.mjs';
 
 const PHONE = '5521987654321';
-const CHANNEL = '123456789012345678';
 const TWO_PHASES = {
   '.harness/phases.md': '## Fase 1: tela\n\n| 1.1 A | t |\n\n## Fase 2: envio\n\n| 2.1 B | t |\n',
 };
@@ -181,22 +180,23 @@ describe('entrega', () => {
 });
 
 describe('destinatários', () => {
-  /** Add, WhatsApp by Evolution, the number, every notification, it arrived, leave. */
-  const ADD = ['2', '3', '+55 (21) 98765-4321', '1'];
+  /** Add, WhatsApp, the number, only the important ones. */
+  const ADD = ['2', '3', '+55 (21) 98765-4321', '2'];
+  const OTHER = '5511912345678';
 
   it('cadastro com teste: fica no banco, e não no projeto nem na tela', async () => {
     const webhook = await openWebhook();
     await withProject(phases(), (repository) => {
       const { code, output } = repository.vikWith(['notify'], [...ADD, 's', '1'], webhook.env);
       assert.equal(code, 0, output);
-      assert.match(output, /Cadastrado: WhatsApp \(Evolution\) …4321/);
+      assert.match(output, /Cadastrado: WhatsApp …4321/);
       const [{ body }] = webhook.received();
       assert.equal(body.type, 'test');
       assert.deepEqual(findEventErrors(body), []);
-      assert.deepEqual(body.recipients, [{ platform: 'whatsapp-evolution', to: PHONE }]);
+      assert.deepEqual(body.recipients, [{ platform: 'whatsapp', to: PHONE }]);
       const run = repository.loop(webhook.env);
       assert.equal(run.code, 0, run.output);
-      assert.deepEqual(webhook.received().at(-1).body.recipients, [{ platform: 'whatsapp-evolution', to: PHONE }]);
+      assert.deepEqual(webhook.received().at(-1).body.recipients, [{ platform: 'whatsapp', to: PHONE }]);
       for (const text of [run.output, output]) assert.ok(!text.includes(PHONE), text);
       assert.throws(() => repository.git('grep', '-q', PHONE));
       assert.equal(repository.search(PHONE), '');
@@ -208,12 +208,12 @@ describe('destinatários', () => {
   it('não chegou: corrige e testa de novo', async () => {
     const webhook = await openWebhook();
     await withProject(phases(), (repository) => {
-      const answers = [...ADD, 'n', 's', '1', 'canal', CHANNEL, '2', 's', '1'];
+      const answers = [...ADD, 'n', 's', 'número', OTHER, 's', '1'];
       const { output } = repository.vikWith(['notify'], answers, webhook.env);
       assert.match(output, /Valor inválido/);
-      assert.deepEqual(webhook.received().map(({ body }) => body.recipients[0].platform), ['whatsapp-evolution', 'discord']);
+      assert.deepEqual(webhook.received().map(({ body }) => body.recipients[0].to), [PHONE, OTHER]);
       const kept = inDatabase(repository, (db) => db.prepare('SELECT platform, address, scope FROM recipients').all().map((row) => ({ ...row })));
-      assert.deepEqual(kept, [{ platform: 'discord', address: CHANNEL, scope: 'important' }]);
+      assert.deepEqual(kept, [{ platform: 'whatsapp', address: OTHER, scope: 'important' }]);
       // Only what needs the user, and the end.
       repository.write('.harness/phases.md', TWO_PHASES['.harness/phases.md']);
       repository.loop(webhook.env);
@@ -224,8 +224,8 @@ describe('destinatários', () => {
   it('formato de cada plataforma, e só o fim aparece', () => {
     assert.equal(cleanAddress('discord', '123'), null);
     assert.equal(cleanAddress('telegram', '-1001234567890'), '-1001234567890');
-    assert.equal(cleanAddress('whatsapp-meta', '+55 21 98765-4321'), PHONE);
-    assert.equal(cleanAddress('whatsapp-meta', '119999'), null);
+    assert.equal(cleanAddress('whatsapp', '+55 21 98765-4321'), PHONE);
+    assert.equal(cleanAddress('whatsapp', '119999'), null);
     assert.equal(maskAddress(PHONE), '…4321');
   });
 });

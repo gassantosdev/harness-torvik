@@ -83,7 +83,13 @@ A primeira versão usa roadmap e documentos de fases. O init pergunta onde ficam
 
 ## D8. Canais escolhidos no init
 
-Discord, Telegram e WhatsApp (Evolution e Meta). O desenvolvedor escolhe a plataforma e informa o destinatário. O evento leva o destinatário, e o n8n entrega.
+Alterado em 31/12/2026: são três canais, Discord, Telegram e WhatsApp, e um projeto pode usar mais de um. O evento leva os destinatários, e o n8n entrega.
+
+- **WhatsApp é um canal só.** Quem escolhe entre a Evolution e a API oficial da Meta é o n8n, em um campo do workflow. O Torvik não pergunta, não guarda e não mostra o provedor.
+- **WhatsApp e Telegram aceitam uma lista** separada por vírgula. No Discord, cada cadastro recebe um canal do servidor. Com um item inválido, nada é gravado, e a tela diz só a posição dele.
+- **Todos os avisos ou só os importantes:** a escolha é feita uma vez por canal cadastrado.
+- **O teste vai a todos os cadastrados** e mostra o resultado de cada um. Só quem foi recusado, ou não recebeu, é corrigido e testado de novo.
+- **Cadastros antigos:** o mesmo número nas duas APIs virou um só. Se as escolhas eram diferentes, ficou "todos os avisos". O aviso aceito por um dos dois conta como entregue.
 
 O destinatário fica no banco, não no arquivo versionado, porque telefone é dado pessoal. Tokens e chaves ficam nas credenciais do n8n.
 
@@ -191,7 +197,7 @@ Decidido em 30/12/2026, na etapa 5.
 Decidido em 30/12/2026, na etapa 6.
 
 - **Um aviso por situação:** fase entregue, funcionalidade entregue, espera pela cota, espera pela sua resposta e fim da execução. A última fase não gera dois avisos, e parar com `vik stop` não gera nenhum.
-- **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow ignora versão que não conhece e ID que já recebeu.
+- **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow recusa versão que não conhece, mas não descarta ID repetido, porque o reenvio usa o mesmo (D20).
 - **Entrega** (alterado em 31/12/2026): o evento fica no banco até cada destinatário ser aceito, como descrito em D20. Sem endereço configurado, ele só é guardado se o projeto tem destinatário. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
 - **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
 - **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `vik init` pede os dois a quem quer avisos, e o `vik config` altera. A digitação da chave é oculta.

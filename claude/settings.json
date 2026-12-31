@@ -14,6 +14,8 @@
       "Bash(npx eslint:*)",
       "Bash(npm ls:*)",
       "Bash(npm view:*)",
+      "Bash(npm audit:*)",
+      "Bash(npm update:*)",
       "Bash(mkdir:*)",
       "Bash(rm:*)",
       "Bash(mv:*)",
@@ -29,7 +31,9 @@
       "Read(./.env.local)",
       "Read(./.env.production)",
       "Read(./.env.production.local)",
-      "Read(./.env.development.local)"
+      "Read(./.env.development.local)",
+      "Bash(npm audit*--force*)",
+      "Bash(npm update*--force*)"
     ]
   },
   "hooks": {

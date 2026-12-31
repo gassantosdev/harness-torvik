@@ -1,7 +1,7 @@
 // Stands in for n8n: writes down what arrives.
 // Usage: node fake-webhook.mjs <folder>. The file `reply` there sets the answer:
 //   status    of HTTP
-//   refused   the cause of each platform that refuses; the others accept
+//   refused   the cause of each platform, or address, that refuses; the others accept
 //   text      the body, in place of the results
 //   isSilent  never answers
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -11,8 +11,10 @@ import path from 'node:path';
 const [folder] = process.argv.slice(2);
 const file = (name) => path.join(folder, name);
 
-const resultOf = (refused) => ({ platform }, index) =>
-  refused[platform] ? { index, status: 'refused', cause: refused[platform] } : { index, status: 'accepted' };
+const resultOf = (refused) => ({ platform, to }, index) => {
+  const cause = refused[platform] ?? refused[to];
+  return cause ? { index, status: 'refused', cause } : { index, status: 'accepted' };
+};
 
 const server = createServer(async (request, response) => {
   const chunks = await request.toArray();

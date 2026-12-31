@@ -86,11 +86,12 @@ Se a execução parar por falha, limite semanal, `vik stop` ou computador deslig
 O harness avisa quando uma fase ou funcionalidade é entregue, quando espera a cota ou a sua resposta, e no fim. Quem entrega é um webhook, como o workflow `Torvik Notifications` do n8n, por Discord, Telegram ou WhatsApp.
 
 1. O `vik init` pergunta se você quer receber avisos e, se sim, pede o endereço e a chave do webhook. Depois, altere os dois no `vik config`. Se já existem, Enter mantém.
-2. Em seguida, ele pede a plataforma e o destinatário e envia um teste. Depois, isso fica no `vik notify`.
+2. Em seguida, ele pede um ou mais canais e, para cada um, os destinatários e quais avisos enviar. No WhatsApp e no Telegram, separe vários por vírgula; no Discord, cada cadastro recebe um canal do servidor.
+3. Um teste vai a todos, e a tela mostra o resultado de cada um. Se algum foi recusado, corrija só ele. Depois, tudo isso fica no `vik notify`.
 
 O endereço e a chave valem para todos os projetos desta máquina e ficam em `~/.config/torvik/.env`, que só o seu usuário pode ler. A chave não aparece na tela. Os arquivos `.env` do projeto não são lidos: se sobrou algo lá, o `vik doctor` avisa. `RALPH_WEBHOOK_URL` e `RALPH_WEBHOOK_KEY` definidas no terminal vencem, só naquela execução.
 
-O destinatário fica no banco local, fora do projeto. Se um envio falha, ou se ainda não há endereço configurado, a execução segue, e o aviso é enviado de novo no próximo ou no `vik notify`, só para quem não recebeu. O `vik notify` mostra a causa da falha e o que fazer. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
+Os destinatários ficam no banco local, fora do projeto. Se um envio falha, ou se ainda não há endereço configurado, a execução segue, e o aviso é enviado de novo no próximo ou no `vik notify`, só para quem não recebeu. O `vik notify` mostra a causa da falha e o que fazer. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
 
 ### Cota
 
