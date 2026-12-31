@@ -146,6 +146,7 @@ export const QUESTIONS = [
   { where: ['protect', 'blankEnv'], name: 'Variáveis escondidas', label: 'Variáveis que o agente deve receber vazias, como chaves de produção', kind: 'lines' },
   { where: ['protect', 'paths'], name: 'Pastas proibidas', label: 'Pastas ou arquivos que o agente não pode alterar', kind: 'lines' },
   { where: ['protect', 'commands'], name: 'Comandos proibidos', label: 'Comandos que o agente não pode rodar', kind: 'lines' },
+  { where: ['name'], name: 'Nome do projeto', label: 'Nome do projeto, como "Síndico IA". Sem ele, vale o nome da pasta', kind: 'optional' },
 ];
 
 const currentOf = ({ where }, config) => valueAt(config, where) ?? valueAt(DEFAULTS, where);

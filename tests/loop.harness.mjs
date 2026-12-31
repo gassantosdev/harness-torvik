@@ -23,7 +23,7 @@ describe('loop', () => {
       ...DONE,
       also: (repository) => {
         const panel = repository.panel();
-        for (const text of ['1/1 tarefas', '✅  1  phases', '💰 US$ 0.75', 'US$ 0.50     US$ 0.25'])
+        for (const text of ['1/1 tarefas', '✅  1  Phases', '💰 US$ 0.75', 'US$ 0.50     US$ 0.25'])
           assert.ok(panel.includes(text), panel);
       },
     }));

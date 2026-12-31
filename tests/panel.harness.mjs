@@ -27,9 +27,9 @@ describe('painel', () => {
         '📦 1/2 funcionalidades',
         '📋 1/2 tarefas (+1 a confirmar)',
         ' 50%',
-        '✅  1  alfa',
-        '❌  2  beta',
-        '❌ beta: a fase 1 falhou 1 vezes. O código ficou guardado.\nRode `vik run` para continuar de onde parou.',
+        '✅  1  Alfa',
+        '❌  2  Beta',
+        '❌ Beta: a fase 1 falhou 1 vezes. O código ficou guardado.\nRode `vik run` para continuar de onde parou.',
       );
 
       repository.git('switch', '-q', 'main');
@@ -40,8 +40,8 @@ describe('painel', () => {
         '📦 2/2 funcionalidades',
         '📋 2/2 tarefas\n',
         ' 100%',
-        '✅  1  alfa',
-        '✅  2  beta',
+        '✅  1  Alfa',
+        '✅  2  Beta',
         // alfa 0.75, beta 0.50 + 0.75.
         '💰 US$ 2.00',
         '❌  Fase 1 · Tentativa 1 · checagem: npm run build falhou',
@@ -53,10 +53,10 @@ describe('painel', () => {
   it('roadmap parado pelo usuário guarda o motivo, e mais de uma falha não culpa a última', () =>
     withRepository(roadmapOf([['alfa', '—'], ['beta', '—']]), (repository) => {
       repository.roadmap({ FAKE_MODE: 'quota' });
-      includes(repository.panel(), '❌ alfa: ', 'Rode `vik run` para continuar de onde parou.');
+      includes(repository.panel(), '❌ Alfa: ', 'Rode `vik run` para continuar de onde parou.');
       repository.git('switch', '-q', 'main');
       repository.roadmap({ FAKE_MODE: 'red', RALPH_MAX_ATTEMPTS: '1' });
-      includes(repository.panel(), '❌ Falharam: alfa, beta.', ' 1  alfa: a fase 1 falhou', ' 2  beta: a fase 1 falhou');
+      includes(repository.panel(), '❌ Falharam: Alfa, Beta.', ' 1  Alfa: a fase 1 falhou', ' 2  Beta: a fase 1 falhou');
     }));
 
   it('avisa quando não há para onde notificar', () =>
@@ -77,7 +77,7 @@ describe('painel', () => {
       repository.git('switch', '-q', 'main');
       change(repository, 'DELETE FROM projects');
       repository.roadmap();
-      includes(repository.panel(), '✅  1  alfa', '✅  2  beta', '📋 2/2 tarefas', ' 100%');
+      includes(repository.panel(), '✅  1  Alfa', '✅  2  Beta', '📋 2/2 tarefas', ' 100%');
     }));
 
   it('funcionalidade tirada do roadmap sai da lista', () =>
@@ -89,7 +89,7 @@ describe('painel', () => {
       const panel = repository.panel();
       // Nothing was left to run, and that is a success.
       includes(panel, '📦 2/2 funcionalidades', '✅ Roadmap concluído.');
-      assert.ok(!panel.includes('gama'), panel);
+      assert.ok(!/gama/i.test(panel), panel);
     }));
 
   it('execução que morreu há dias não soma o tempo parado', () =>
@@ -117,7 +117,7 @@ describe('painel', () => {
       for (let i = 0; i < 100 && !repository.vik(['ps']).output.includes('Nenhuma'); i += 1) await sleep(100);
       const { code, output } = repository.vik(['watch']);
       assert.equal(code, 1);
-      includes(output, '❌ alfa: o setup falhou: false', 'Funcionalidade   1/2 · alfa');
+      includes(output, '❌ Alfa: o setup falhou: false', 'Funcionalidade   1/2 · Alfa');
     } finally {
       repository.remove();
     }

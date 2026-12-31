@@ -74,7 +74,7 @@ describe('vik init', () => {
       assert.equal(config.preset, 'nextjs');
       assert.match(config.projectId, /^[0-9a-f]{8}$/);
       assert.deepEqual(names(config), ['lint', 'typecheck', 'testes', 'build']);
-      assert.ok(!('architecture' in config));
+      assert.ok(!('architecture' in config) && !('name' in config));
       assert.match(output, /Commite os arquivos novos/);
     }));
 
@@ -103,6 +103,7 @@ describe('vik init', () => {
         'haiku', 'sonnet', '0', '4', '45m', '7.5', // models and limits
         '10m', '3', '1h', // failure and quota
         '', 'STRIPE_KEY', '', 'infra', '', 'vercel', '', // protection
+        'Síndico IA',
         's',
       ];
       const { code, output } = project.vik(['init', '--full'], answers);
@@ -112,6 +113,7 @@ describe('vik init', () => {
       assert.deepEqual(config, {
         version: 1,
         preset: 'nextjs',
+        name: 'Síndico IA',
         checks: [{ name: 'lint', run: 'npm run lint' }, { name: 'testes', run: 'npm test' }],
         architecture: 'docs/arquitetura.md',
         personalData: false,
@@ -231,6 +233,18 @@ describe('vik config', () => {
       assert.equal(code, 0, output);
       assert.match(output, /limits\.timeout: use um número seguido/);
       assert.deepEqual(project.config(), { ...before, limits: { attempts: 2, timeout: '1h' } });
+    }));
+  it('nome do projeto: grava só esse campo, e pode ser retirado', () =>
+    withProject(CONFIGURED, (project) => {
+      const before = project.config();
+      const name = position(project.vik(['config'], ['']).output, 'Nome do projeto');
+      const { code, output } = project.vik(['config'], [name, 'Síndico IA', '']);
+      assert.equal(code, 0, output);
+      assert.match(output, /Gravado\. Nome do projeto: Síndico IA/);
+      assert.deepEqual(project.config(), { ...before, name: 'Síndico IA' });
+      project.vik(['config'], [name, '-', '']);
+      assert.deepEqual(project.config(), { ...before, name: null });
+      parseConfig(project.read('torvik.config.json'));
     }));
   it('checagens: mantém as atuais e oferece a detectada que falta', () =>
     withProject(CONFIGURED, (project) => {

@@ -4,8 +4,10 @@ Detalha **uma** funcionalidade do roadmap. Cada fase roda em uma execução nova
 
 O arquivo é `__SPECS__/fases-<nome>.md`, com o mesmo `<nome>` do roadmap.
 
+O título da funcionalidade e o de cada fase são formais, porque aparecem nos avisos e no PR. Título formal: "Formulário de contato", e não "contato por formulário". Só o nome do arquivo leva hífen.
+
 ```markdown
-# Fases: <o que a funcionalidade entrega>
+# Fases: <título formal da funcionalidade>
 
 Refinado em <data>.
 
@@ -21,7 +23,7 @@ Refinado em <data>.
 
 <Arquivos e padrões existentes a copiar.>
 
-## Fase 1: <nome>
+## Fase 1: <título formal da fase>
 
 <O que muda de comportamento nesta fase, em uma frase.>
 
@@ -45,8 +47,8 @@ Escreva estas linhas exatamente assim. Outro formato muda o comportamento do loo
 
 | No documento | Efeito |
 |---|---|
-| `# Fases: <título>` | Título da branch e do PR |
-| `## Fase N: <nome>` | Uma execução. Numere a partir de 1 |
+| `# Fases: <título>` | Título da branch e do PR, e nome da funcionalidade nos avisos |
+| `## Fase N: <título>` | Uma execução. Numere a partir de 1. O título aparece nos avisos |
 | Linha de tabela começando por `\| 1.1 ` | Tarefa no painel |
 | `**Status:** aprovada` abaixo do título | Libera o documento para rodar. Só o usuário aprova |
 | `Dependências aprovadas:` com cada `nome@versão` entre crases, na mesma linha | Libera instalar ou atualizar só essas libs, só nessa versão |

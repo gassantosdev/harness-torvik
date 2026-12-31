@@ -12,6 +12,7 @@ import { loadConfig, toMs } from './config.mjs';
 import { isApproved, originalOf, parsePhases, specPaths } from './document.mjs';
 import { featureReason, saveFeatureStatus, savePlan } from './history.mjs';
 import { isolate } from './isolation.mjs';
+import { nameFromFile } from './names.mjs';
 import { notify } from './notifications.mjs';
 import { ask } from './questions.mjs';
 import { collect, unfinishedMigrations } from './resume.mjs';
@@ -153,7 +154,7 @@ class RoadmapRun {
     if (info.state === 'merged' || info.state === 'delivered') {
       if (info.state === 'delivered') this.keepBranch(row, info.branch);
       this.settled.set(row.name, 'delivered');
-      log(`${row.name}: já entregue, pulando.`);
+      log(`${row.title}: já entregue, pulando.`);
       return;
     }
     if (this.depsOf(row).some((name) => this.settled.get(name) !== 'delivered')) {
@@ -172,7 +173,7 @@ class RoadmapRun {
   block(row, reason, state = 'blocked') {
     this.settled.set(row.name, state);
     this.saveStatus(row, 'blocked', reason);
-    log(`${row.name}: ${reason}`);
+    log(`${row.title}: ${reason}`);
   }
 
   keepBranch(row, branch) {
@@ -212,10 +213,10 @@ class RoadmapRun {
     if (isReady()) return true;
     const reason = `não está aprovada. Escreva "**Status:** aprovada" no topo de ${row.doc}.`;
     this.saveStatus(row, 'blocked', reason);
-    log(`${row.name}: ${reason}`);
+    log(`${row.title}: ${reason}`);
     const { answer } = await this.ask(row, { kind: 'approval' }, isReady);
     if (answer === 'continue') {
-      log(`${row.name}: aprovada.`);
+      log(`${row.title}: aprovada.`);
       return true;
     }
     this.block(row, reason, 'unapproved');
@@ -228,12 +229,12 @@ class RoadmapRun {
     if (decision.action === 'skip') {
       this.settled.set(row.name, 'failed');
       this.saveStatus(row, 'failed');
-      log(`${row.name}: pulada a seu pedido.`);
+      log(`${row.title}: pulada a seu pedido.`);
       return;
     }
     this.carrySpecs(parent);
     for (;;) {
-      log(`${row.number}/${this.rows.length} ${row.name}: a partir de ${parent}.`);
+      log(`${row.number}/${this.rows.length} ${row.title}: a partir de ${parent}.`);
       this.saveStatus(row, 'running');
       const { status, signal } = this.runLoop(row, parent, decision);
       if (status === 0) {
@@ -300,7 +301,7 @@ class RoadmapRun {
     if (!this.hasIndependent()) return null;
     const migrations = tryToSave(() => unfinishedMigrations(this.runId, originalOf(row.doc), phase)) ?? [];
     const notice = migrations.length > 0 ? `A fase criou migration, que pode já estar no banco local:\n${migrations.join('\n')}` : null;
-    log(`${row.name}: esperando a sua decisão no painel (vik watch).`);
+    log(`${row.title}: esperando a sua decisão no painel (vik watch).`);
     const { answer, guidance } = await this.ask(row, { kind: 'failure', notice });
     if (answer === 'exit') {
       if (this.isInterrupted) this.saveStatus(row, 'failed', STOPPED_BY_USER);
@@ -332,26 +333,31 @@ class RoadmapRun {
     try {
       if (!isDirty()) return;
       collect(this.runId, originalOf(row.doc), phase);
-      log(`${row.name}: trabalho incompleto guardado. A próxima execução continua dele.`);
+      log(`${row.title}: trabalho incompleto guardado. A próxima execução continua dele.`);
     } catch {
       // It broke a rule, or the database failed: kept, but not resumed.
       const ref = `refs/torvik/${row.name}/parado-${Date.now()}`;
       clean(saveWork(ref));
-      log(`${row.name}: trabalho incompleto guardado em ${ref}, sem retomada automática.`);
+      log(`${row.title}: trabalho incompleto guardado em ${ref}, sem retomada automática.`);
     } finally {
       giveBack();
     }
   }
 
+  /** Its row may have been taken out during the run. */
+  titleOf(name) {
+    return this.rows.find((row) => row.name === name)?.title ?? nameFromFile(name);
+  }
+
   /** Null when everything was delivered. */
   endMessage() {
     const failed = this.namesOf('failed');
-    if (failed.length > 1) return `Falharam: ${failed.join(', ')}.`;
+    if (failed.length > 1) return `Falharam: ${failed.map((name) => this.titleOf(name)).join(', ')}.`;
     const [name] = [...failed, ...this.namesOf('unapproved')];
     if (name) {
       const { doc } = this.rows.find((row) => row.name === name);
       const reason = tryToSave(() => featureReason(this.runId, originalOf(doc)));
-      return `${name}: ${reason ?? 'não foi entregue.'}`;
+      return `${this.titleOf(name)}: ${reason ?? 'não foi entregue.'}`;
     }
     return this.namesOf('blocked').length > 0 ? 'O roadmap terminou com pendências.' : null;
   }

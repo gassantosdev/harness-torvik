@@ -97,8 +97,8 @@ function ps() {
     ['PROJETO', 'FUNCIONALIDADE', 'FASE', 'SITUAÇÃO', 'PASTA', 'TOTAL'],
     ...executions.map((execution) => {
       const { feature, phase, status, percent } = summaryOf(execution);
-      const { root } = execution;
-      return [path.basename(root), feature, phase, status, shorten(root), percent];
+      const { root, project } = execution;
+      return [project, feature, phase, status, shorten(root), percent];
     }),
   ];
   const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));

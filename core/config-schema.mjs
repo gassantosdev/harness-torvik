@@ -108,6 +108,7 @@ const REQUIRED = ['version', 'projectId', 'preset', 'checks'];
 const FIELDS = {
   version: count,
   projectId: word,
+  name: nullable(line),
   preset: oneOf('nestjs', 'nextjs'),
   architecture: nullable(scalar('string', isArchitecture, 'use um nome da lista do `vik config`, ou um documento .md do projeto')),
   personalData: flag,

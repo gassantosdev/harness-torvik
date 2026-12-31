@@ -123,6 +123,12 @@ feature_name() {
   basename "$DOC" .md | sed 's/^fases-//'
 }
 
+# The name that people read, in the notifications.
+feature_title() {
+  [[ -n ${DOC:-} ]] || return 0
+  node "$DOCUMENT_TOOL" title "$DOC" 2>/dev/null || feature_name
+}
+
 # notify <type> [message]. The roadmap itself tells the end of a feature.
 notify() {
   [[ -n ${TORVIK_RUN_ID:-} ]] || return 0
@@ -138,7 +144,7 @@ die() {
   log "PAROU: $*" >&2
   [[ -n ${RUN_DIR:-} ]] && log "Logs em $RUN_DIR" >&2
   # Who stopped it already knows.
-  [[ $IS_STOPPED == 1 ]] || notify run.failed "$(feature_name): $*"
+  [[ $IS_STOPPED == 1 ]] || notify run.failed "$(feature_title): $*"
   [[ $FATAL == 1 && ${RALPH_IN_ROADMAP:-} == 1 ]] && exit 3
   exit 1
 }
@@ -1110,4 +1116,4 @@ describe_branch
 ((OPEN_PR == 0)) || open_pull_request
 
 log "Concluído: ${#PHASES[@]} fases."
-notify run.completed "$(feature_name) entregue"
+notify run.completed "$(feature_title) entregue"

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { money } from './costs.mjs';
 import { database, transaction } from './database.mjs';
+import { titleOf } from './document.mjs';
+import { capitalize } from './names.mjs';
 import { listRecipients } from './recipients.mjs';
 import { hasDestination, isDisabled, send, TIMEOUT_MS } from './webhook.mjs';
 import { reasonOf } from './webhook-response.mjs';
@@ -78,7 +80,7 @@ function readContext(db, runId, doc) {
     .get({ run: runId, doc });
   const feature = db
     .prepare(
-      `SELECT id, name, position AS number,
+      `SELECT id, doc, position AS number,
          (SELECT count(*) FROM features AS others WHERE others.project_id = features.project_id AND position IS NOT NULL) AS total,
          (SELECT count(*) FROM phases WHERE feature_id = features.id AND status <> 'removed') AS phases
        FROM features WHERE project_id = :project AND (doc = :doc OR (:doc IS NULL AND id = :last))`,
@@ -114,8 +116,8 @@ function buildEvent(db, runId, type, { doc = null, message = '', until = null, k
     project: run.name,
     // The name that the first workflow reads.
     source: run.name,
-    feature: !isWhole && feature ? { name: feature.name, number: feature.number, total: feature.number ? feature.total : null } : null,
-    phase: hasPhase ? { number: last.number, total: feature.phases, title: clean(last.title) } : null,
+    feature: !isWhole && feature ? { name: clean(titleOf(feature.doc, run.root)), number: feature.number, total: feature.number ? feature.total : null } : null,
+    phase: hasPhase ? { number: last.number, total: feature.phases, title: capitalize(clean(last.title)) } : null,
     attempt: hasPhase ? { number: last.attempt, max: run.maxAttempts } : null,
     costUsd: Math.round(costUsd * 100) / 100,
     durationMs,

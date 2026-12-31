@@ -50,10 +50,10 @@ describe('eventos', () => {
         assert.deepEqual(body.recipients, []);
       }
       const [{ body: phase }, { body: end }] = events;
-      assert.deepEqual(phase.phase, { number: 1, total: 2, title: 'tela' });
+      assert.deepEqual(phase.phase, { number: 1, total: 2, title: 'Tela' });
       assert.deepEqual(phase.attempt, { number: 1, max: 3 });
       assert.equal(phase.costUsd, 0.75);
-      assert.equal(phase.title, 'phases: fase 1 de 2 entregue');
+      assert.equal(phase.title, 'Phases: fase 1 de 2 entregue');
       assert.equal(end.costUsd, 1.5);
       assert.notEqual(phase.id, end.id);
       assert.ok(!output.includes('chave-falsa'), output);
@@ -66,7 +66,7 @@ describe('eventos', () => {
       assert.equal(repository.roadmap(webhook.env).code, 0);
       assert.deepEqual(webhook.types(), ['feature.completed', 'feature.completed', 'run.completed']);
       const titles = webhook.received().map(({ body }) => body.title);
-      assert.deepEqual(titles, ['alfa entregue (1 de 2)', 'beta entregue (2 de 2)', 'Roadmap concluído: 2 funcionalidades']);
+      assert.deepEqual(titles, ['Alfa entregue (1 de 2)', 'Beta entregue (2 de 2)', 'Roadmap concluído: 2 funcionalidades']);
     });
   });
 
@@ -76,10 +76,10 @@ describe('eventos', () => {
       repository.roadmap({ ...webhook.env, FAKE_MODE: 'red-odd', RALPH_MAX_ATTEMPTS: '1' });
       assert.deepEqual(webhook.types(), ['answer.waiting', 'feature.completed', 'run.failed']);
       const [{ body: question }, , { body: end }] = webhook.received();
-      assert.equal(question.title, 'alfa falhou: o que fazer?');
+      assert.equal(question.title, 'Alfa falhou: o que fazer?');
       assert.match(question.details, /a fase 1 falhou.*\n.*Sem resposta, segue adiante/);
       assert.ok(Date.parse(question.until) > Date.parse(question.createdAt));
-      assert.match(end.details, /^alfa: a fase 1 falhou/);
+      assert.match(end.details, /^Alfa: a fase 1 falhou/);
     });
   });
 
@@ -90,7 +90,7 @@ describe('eventos', () => {
       writeFileSync(path.join(repository.dir, doc), repository.read(doc).replace('**Status:** aprovada', ''));
       repository.roadmap(webhook.env);
       assert.deepEqual(webhook.types(), ['answer.waiting', 'run.failed']);
-      assert.equal(webhook.received()[0].body.title, 'alfa espera a sua aprovação');
+      assert.equal(webhook.received()[0].body.title, 'Alfa espera a sua aprovação');
     });
   });
 

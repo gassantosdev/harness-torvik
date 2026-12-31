@@ -22,10 +22,10 @@ describe('roadmap', () => {
     withRepository(roadmapOf([...CHAIN, ['gama', '—']]), (repository) => {
       const { code, output } = repository.roadmap({ FAKE_FAIL: '.harness/specs/fases-alfa.md' });
       assert.equal(code, 1);
-      assert.ok(output.includes('beta: bloqueada'), output);
+      assert.ok(output.includes('Beta: bloqueada'), output);
       assert.deepEqual(branches(repository), ['feat/alfa', 'feat/gama', 'main']);
       assert.equal(repository.git('status', '--porcelain'), '');
-      assert.match(output, /alfa: trabalho incompleto guardado\. A próxima execução continua dele/);
+      assert.match(output, /Alfa: trabalho incompleto guardado\. A próxima execução continua dele/);
       assert.match(repository.git('ls-tree', '--name-only', 'refs/torvik/alfa/1'), /^build\.flag$/m);
 
       repository.git('switch', '-q', 'main');
@@ -50,7 +50,7 @@ describe('roadmap', () => {
       repository.git('switch', '-q', 'main');
       const { code, output } = repository.roadmap();
       assert.equal(code, 0, output);
-      assert.ok(output.includes('beta: já entregue, pulando'), output);
+      assert.ok(output.includes('Beta: já entregue, pulando'), output);
       assert.equal(repository.agentRuns(), 2);
     }));
 });

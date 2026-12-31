@@ -1,8 +1,8 @@
 // `vik notify`: who receives the notifications of this project.
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from './config.mjs';
+import { projectNameOf } from './names.mjs';
 import { deliverPending, sendTest } from './notifications.mjs';
 import { addRecipients, listRecipients, maskAddress, PLATFORMS, readAddresses, removeRecipient } from './recipients.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
@@ -54,7 +54,7 @@ async function test(root, recipients) {
     console.log('Ainda não dá para testar. Configure o webhook com `vik config` e volte ao `vik notify`.');
     return null;
   }
-  const { failure, causes, isConfirmed } = await sendTest(root, path.basename(root), recipients);
+  const { failure, causes, isConfirmed } = await sendTest(root, projectNameOf(loadConfig(root), root), recipients);
   if (failure) console.log(`O teste não foi entregue: ${explain(failure)}`);
   else recipients.forEach((recipient, index) => console.log(`${nameOf(recipient)}: ${resultOf(causes[index], isConfirmed)}`));
   return causes;

@@ -51,9 +51,10 @@ export const listRecipients = (root) =>
 /** All or none. They may take the place of another one. Returns the IDs. */
 export function addRecipients(root, recipients, replacedId = null) {
   const db = database();
-  const projectId = projectIdOf(root);
+  const config = loadConfig(root);
+  const { projectId } = config;
   return transaction(db, () => {
-    saveProject(db, projectId, root);
+    saveProject(db, config, root);
     const add = db.prepare(
       `INSERT INTO recipients (project_id, platform, address, scope) VALUES (?, ?, ?, ?)
        ON CONFLICT (project_id, platform, address) DO UPDATE SET scope = excluded.scope RETURNING id`,
