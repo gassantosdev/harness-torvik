@@ -113,7 +113,7 @@ describe('nomes nos avisos', () => {
       assert.equal(bodies(webhook).at(-1).project, 'Repository');
     }));
 
-  it('o teste do vik notify leva o mesmo nome', () =>
+  it('o teste do tvk notify leva o mesmo nome', () =>
     withProject({ ...phases(), ...withName('Síndico IA') }, (repository, webhook) => {
       const { code, output } = repository.vikWith(['notify'], ['2', '1', '123456789012345678', '1', 's', '1'], webhook.env);
       assert.equal(code, 0, output);
@@ -159,7 +159,7 @@ describe('nomes no terminal e no painel', () => {
   });
 });
 
-describe('modelo do vik refine', () => {
+describe('modelo do tvk refine', () => {
   const text = refineInstructions(parseConfig(JSON.stringify(CONFIG)));
 
   it('pede título formal, com exemplo', () =>

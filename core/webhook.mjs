@@ -39,7 +39,7 @@ export const isDisabled = () => customCommand() === '';
 export const hasDestination = () => Boolean(customCommand() || readVariable(URL_VARIABLE));
 
 export const notificationWarning = () =>
-  isDisabled() || hasDestination() ? null : 'sem notificação: configure o webhook com `vik config`.';
+  isDisabled() || hasDestination() ? null : 'sem notificação: configure o webhook com `tvk config`.';
 
 /** What `readResponse` returns. Never has the address, the key nor what was received. */
 export async function send(root, event) {

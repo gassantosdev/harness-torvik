@@ -12,7 +12,7 @@ Precisa do Node 22.19 ou mais novo. Na pasta deste repositório:
 npm link
 ```
 
-Isso cria os comandos `vik` e `torvik`, que são o mesmo programa. São atalhos para esta pasta, sem cópia:
+Isso cria os comandos `tvk` e `torvik`, que são o mesmo programa. São atalhos para esta pasta, sem cópia:
 
 - roda o código da branch aberta aqui, em todos os projetos;
 - editar o harness durante uma execução faz o loop parar;
@@ -25,12 +25,12 @@ Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torv
 
 Funciona com NestJS e Next.js, usando npm. Na pasta do projeto, ou numa pasta vazia:
 
-1. `vik init` lê o projeto, pergunta só o que não descobriu e cria o `torvik.config.json`. Numa pasta vazia, a primeira funcionalidade cria a base do projeto.
-2. `vik refine` escreve com você o roadmap e as fases, no Claude Code.
-3. `vik doctor` aponta o que impediria a execução, sem gastar cota.
-4. Commite os arquivos e rode `vik run`.
+1. `tvk init` lê o projeto, pergunta só o que não descobriu e cria o `torvik.config.json`. Numa pasta vazia, a primeira funcionalidade cria a base do projeto.
+2. `tvk refine` escreve com você o roadmap e as fases, no Claude Code.
+3. `tvk doctor` aponta o que impediria a execução, sem gastar cota.
+4. Commite os arquivos e rode `tvk run`.
 
-O `vik init` sempre pergunta o nome do projeto. Tipo, arquitetura e dados pessoais só são perguntados se a leitura não responder, e o roadmap, se houver mais de um. Cada pergunta diz por que importa, dá um exemplo e traz uma recomendação.
+O `tvk init` sempre pergunta o nome do projeto. Tipo, arquitetura e dados pessoais só são perguntados se a leitura não responder, e o roadmap, se houver mais de um. Cada pergunta diz por que importa, dá um exemplo e traz uma recomendação.
 
 Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de origem, "Você respondeu" e "Padrão". Digite o número de um item para corrigi-lo. Nada é gravado antes de você confirmar, e Ctrl+C cancela em qualquer ponto até aí.
 
@@ -38,22 +38,22 @@ Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de or
 
 | Comando | O que faz |
 |---|---|
-| `vik` | Abre o menu: escolhe o que rodar e confere a configuração |
-| `vik init [--full]` | Configura o projeto: lê o que existe e pergunta só o que faltou. Com `--full`, pergunta tudo |
-| `vik config` | Mostra a configuração e altera uma resposta por vez, inclusive o webhook dos avisos |
-| `vik notify` | Escolhe quem recebe os avisos deste projeto e envia um teste |
-| `vik doctor` | Confere se o projeto está pronto para rodar, sem gastar cota |
-| `vik refine [pedido]` | Abre o Claude Code para escrever com você o roadmap e as fases |
-| `vik run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
-| `vik run --restart` | Igual, mas recomeça a fase interrompida em vez de continuar dela |
-| `vik watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
-| `vik ps` | Lista o que está rodando em todos os projetos |
-| `vik pause` | Pausa antes da próxima etapa |
-| `vik resume` | Continua uma execução pausada |
-| `vik stop` | Para a execução deste projeto |
-| `vik status [roadmap]` | Mostra a situação de cada funcionalidade do roadmap |
-| `vik test` | Roda os testes do próprio harness, sem gastar cota |
-| `vik help` | Mostra esta lista |
+| `tvk` | Abre o menu: escolhe o que rodar e confere a configuração |
+| `tvk init [--full]` | Configura o projeto: lê o que existe e pergunta só o que faltou. Com `--full`, pergunta tudo |
+| `tvk config` | Mostra a configuração e altera uma resposta por vez, inclusive o webhook dos avisos |
+| `tvk notify` | Escolhe quem recebe os avisos deste projeto e envia um teste |
+| `tvk doctor` | Confere se o projeto está pronto para rodar, sem gastar cota |
+| `tvk refine [pedido]` | Abre o Claude Code para escrever com você o roadmap e as fases |
+| `tvk run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
+| `tvk run --restart` | Igual, mas recomeça a fase interrompida em vez de continuar dela |
+| `tvk watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
+| `tvk ps` | Lista o que está rodando em todos os projetos |
+| `tvk pause` | Pausa antes da próxima etapa |
+| `tvk resume` | Continua uma execução pausada |
+| `tvk stop` | Para a execução deste projeto |
+| `tvk status [roadmap]` | Mostra a situação de cada funcionalidade do roadmap |
+| `tvk test` | Roda os testes do próprio harness, sem gastar cota |
+| `tvk help` | Mostra esta lista |
 
 Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma por projeto: fechar o painel ou o terminal não a interrompe, mas desligar o computador ou encerrar o WSL, sim. No painel, `[p]` pausa ou continua, `[s]` para a execução e `[q]` fecha só o painel.
 
@@ -69,7 +69,7 @@ No roadmap, a que não estiver aprovada aparece antes de a execução começar, 
 
 ### Pendências
 
-Antes de começar, o `vik run` e o menu mostram o que depende de você. O `vik init` e o `vik doctor` mostram a mesma lista, sem perguntar.
+Antes de começar, o `tvk run` e o menu mostram o que depende de você. O `tvk init` e o `tvk doctor` mostram a mesma lista, sem perguntar.
 
 | Grupo | Exemplos | O que acontece |
 |---|---|---|
@@ -77,7 +77,7 @@ Antes de começar, o `vik run` e o menu mostram o que depende de você. O `vik i
 | ⚠️ Impede só uma parte | Documento de fases sem aprovação | Você confere de novo, roda sem ela e sem o que depende dela, ou cancela |
 | ℹ️ Para conferir | Variável do `.env.example` sem valor, itens do "Antes de começar" do roadmap | Pede uma confirmação, e só pergunta de novo se surgir um item novo |
 
-Sem pendências, a execução começa direto. Sem terminal, nada é perguntado: com ⛔, ou sem nada aprovado para rodar, não começa; com ⚠️, roda sem a parte pendente e registra no log. As outras observações do `vik doctor` não impedem nem perguntam.
+Sem pendências, a execução começa direto. Sem terminal, nada é perguntado: com ⛔, ou sem nada aprovado para rodar, não começa; com ⚠️, roda sem a parte pendente e registra no log. As outras observações do `tvk doctor` não impedem nem perguntam.
 
 ### Quando uma fase falha
 
@@ -89,40 +89,40 @@ Depois da última tentativa, o código é guardado e o painel abre um menu:
 | `o` | Igual, com uma orientação sua para o agente |
 | `r` | Recomeça a fase; o código anterior continua no Git |
 | `p` | Pula: só as que dependem dela ficam bloqueadas |
-| `s` | Encerra; `vik run` retoma depois |
+| `s` | Encerra; `tvk run` retoma depois |
 
 Sem resposta em 5 minutos, a execução segue com as outras funcionalidades. Qualquer tecla cancela a contagem. Duas falhas seguidas encerram. No fim, o painel lista as que falharam, com o motivo, e permite tentar de novo. Os dois limites ficam em `onFailure`, no `torvik.config.json`.
 
 ### Retomada
 
-Se a execução parar por falha, limite semanal, `vik stop` ou computador desligado, rode `vik run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `vik run --restart`.
+Se a execução parar por falha, limite semanal, `tvk stop` ou computador desligado, rode `tvk run` de novo: ela continua da etapa interrompida, com o código que já existia. Se faltava só a revisão, só a revisão roda. Para jogar fora o que foi feito e recomeçar a fase, descarte as mudanças da pasta e use `tvk run --restart`.
 
 ### Avisos
 
 O harness avisa quando a execução começa, com a lista do que vai ser feito, quando uma fase ou funcionalidade é entregue, quando espera a cota ou a sua resposta, e no fim. Quem entrega é um webhook, como o workflow `Torvik Notifications` do n8n, por Discord, Telegram ou WhatsApp.
 
-1. O `vik init` pergunta se você quer receber avisos e, se sim, pede o endereço e a chave do webhook. Depois, altere os dois no `vik config`. Se já existem, Enter mantém.
+1. O `tvk init` pergunta se você quer receber avisos e, se sim, pede o endereço e a chave do webhook. Depois, altere os dois no `tvk config`. Se já existem, Enter mantém.
 2. Em seguida, ele pede um ou mais canais e, para cada um, os destinatários e quais avisos enviar. No WhatsApp e no Telegram, separe vários por vírgula; no Discord, cada cadastro recebe um canal do servidor.
-3. Um teste vai a todos, e a tela mostra o resultado de cada um. Se algum foi recusado, corrija só ele. Depois, tudo isso fica no `vik notify`.
-4. No fim do `vik init`, todos recebem a configuração aplicada, sem nenhum valor secreto. Se houver ⛔, ela sai quando o `vik doctor` passar. Mudar algo no `vik config` não envia outra.
+3. Um teste vai a todos, e a tela mostra o resultado de cada um. Se algum foi recusado, corrija só ele. Depois, tudo isso fica no `tvk notify`.
+4. No fim do `tvk init`, todos recebem a configuração aplicada, sem nenhum valor secreto. Se houver ⛔, ela sai quando o `tvk doctor` passar. Mudar algo no `tvk config` não envia outra.
 
-O terminal, o painel e os avisos mostram o título do documento de fases e o nome do projeto. O `vik init` sugere o nome da pasta: `sindico-ia` vira "Sindico IA". Para usar outro, como "Síndico IA", responda com ele ou altere "Nome do projeto" no `vik config`.
+O terminal, o painel e os avisos mostram o título do documento de fases e o nome do projeto. O `tvk init` sugere o nome da pasta: `sindico-ia` vira "Sindico IA". Para usar outro, como "Síndico IA", responda com ele ou altere "Nome do projeto" no `tvk config`.
 
-O endereço e a chave valem para todos os projetos desta máquina e ficam em `~/.config/torvik/.env`, que só o seu usuário pode ler. A chave não aparece na tela. Os arquivos `.env` do projeto não são lidos: se sobrou algo lá, o `vik doctor` avisa. `RALPH_WEBHOOK_URL` e `RALPH_WEBHOOK_KEY` definidas no terminal vencem, só naquela execução.
+O endereço e a chave valem para todos os projetos desta máquina e ficam em `~/.config/torvik/.env`, que só o seu usuário pode ler. A chave não aparece na tela. Os arquivos `.env` do projeto não são lidos: se sobrou algo lá, o `tvk doctor` avisa. `RALPH_WEBHOOK_URL` e `RALPH_WEBHOOK_KEY` definidas no terminal vencem, só naquela execução.
 
-Os destinatários ficam no banco local, fora do projeto. Se um envio falha, ou se ainda não há endereço configurado, a execução segue, e o aviso é enviado de novo no próximo ou no `vik notify`, só para quem não recebeu. O `vik notify` mostra a causa da falha e o que fazer. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
+Os destinatários ficam no banco local, fora do projeto. Se um envio falha, ou se ainda não há endereço configurado, a execução segue, e o aviso é enviado de novo no próximo ou no `tvk notify`, só para quem não recebeu. O `tvk notify` mostra a causa da falha e o que fazer. Para desligar numa execução, use `RALPH_NOTIFY_CMD=`.
 
 ### Cota
 
-Quando a cota de 5 horas acaba, a execução espera a renovação e continua sozinha da etapa interrompida. O painel mostra a hora da volta, e `vik stop` funciona durante a espera. No limite semanal, ela salva tudo, avisa a data e encerra. A espera máxima e o uso que antecipa a pausa ficam em `onQuota`, no `torvik.config.json`.
+Quando a cota de 5 horas acaba, a execução espera a renovação e continua sozinha da etapa interrompida. O painel mostra a hora da volta, e `tvk stop` funciona durante a espera. No limite semanal, ela salva tudo, avisa a data e encerra. A espera máxima e o uso que antecipa a pausa ficam em `onQuota`, no `torvik.config.json`.
 
 ## Repositório
 
 | Pasta | O que tem |
 |---|---|
-| `bin/` | O comando `vik` |
+| `bin/` | O comando `tvk` |
 | `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
-| `claude/` | Hooks, permissões, agentes, instruções e os modelos do `vik refine`, carregados de fora do projeto |
+| `claude/` | Hooks, permissões, agentes, instruções e os modelos do `tvk refine`, carregados de fora do projeto |
 | `presets/` | Regras e permissões de NestJS e Next.js, arquiteturas e a base para pasta vazia |
 | `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
 

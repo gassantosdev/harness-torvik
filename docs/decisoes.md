@@ -115,11 +115,11 @@ Comprovado em 30/12/2026 (tarefa 1.1), no Claude Code 2.1.358: `--settings` e `-
 
 ## D12. Execução em segundo plano
 
-Decidido em 30/12/2026. `vik` é o nome do dia a dia, e `torvik` continua valendo.
+Decidido em 30/12/2026. `tvk` é o nome do dia a dia, e `torvik` continua valendo (D22).
 
 - A execução é separada do painel. Fechar o painel ou o terminal não a interrompe.
 - Uma por projeto. Projetos diferentes rodam ao mesmo tempo e dividem a cota.
-- `vik ps` lista todas, com funcionalidade, fase e percentual da entrega.
+- `tvk ps` lista todas, com funcionalidade, fase e percentual da entrega.
 - O registro e a trava ficam no banco (D13).
 - A orientação ao agente depois de uma falha (D4) será feita nesse mesmo painel.
 
@@ -183,16 +183,16 @@ Decidido em 30/12/2026, na etapa 4.
 
 Decidido em 30/12/2026, na etapa 5.
 
-- `vik init` grava só no fim, depois da confirmação do resumo. Notificação entra na etapa 6.
+- `tvk init` grava só no fim, depois da confirmação do resumo. Notificação entra na etapa 6.
 - **Perguntas** (alterado em 31/12/2026): o modo rápido pergunta sempre o nome e, do resto, só o que a leitura não respondeu: tipo, arquitetura e dados pessoais. O roadmap só é perguntado se houver mais de um; sem nenhum, vale o caminho padrão. Os outros itens sem resposta também ficam com o padrão. `--full` pergunta tudo.
 - **Dados pessoais sem sinal:** Enter não vale como "não". É preciso responder.
-- **Explicação** (decidido em 31/12/2026): toda pergunta traz motivo, exemplo e recomendação, em até quatro linhas. O texto fica em `core/question-help.mjs` e é o mesmo no modo rápido, no `--full` e no `vik config`.
-- **Resumo** (decidido em 31/12/2026): cada item fica em um grupo só, "Descobri", "Você respondeu" ou "Padrão". Os números são os do `vik config` e não mudam depois de uma correção. Trocar o tipo do projeto pergunta de novo a arquitetura, se ela for do outro tipo.
+- **Explicação** (decidido em 31/12/2026): toda pergunta traz motivo, exemplo e recomendação, em até quatro linhas. O texto fica em `core/question-help.mjs` e é o mesmo no modo rápido, no `--full` e no `tvk config`.
+- **Resumo** (decidido em 31/12/2026): cada item fica em um grupo só, "Descobri", "Você respondeu" ou "Padrão". Os números são os do `tvk config` e não mudam depois de uma correção. Trocar o tipo do projeto pergunta de novo a arquitetura, se ela for do outro tipo.
 - **Só npm.** Com pnpm, yarn ou bun, o init recusa: o controle de dependências só entende o npm.
 - **Arquitetura:** um nome da lista ou um documento `.md` do projeto. A regra é a mesma para o agente e o revisor. Sem escolha, vale o que o código já faz: o preset `nestjs` deixou de exigir use case, que virou uma das opções.
 - **Dados pessoais:** `personalData: true` acrescenta as regras da LGPD aos dois.
 - **Pasta vazia:** a primeira linha do roadmap é `base`, que passa pela aprovação como as outras. As checagens descobertas nela já conferem essa fase e entram na configuração no mesmo commit.
-- **`vik refine`** abre o Claude Code com as instruções e os modelos da instalação. Nenhum projeto guarda cópia, então não há cópia para desatualizar.
+- **`tvk refine`** abre o Claude Code com as instruções e os modelos da instalação. Nenhum projeto guarda cópia, então não há cópia para desatualizar.
 - **Skills:** o loop só enxerga as do projeto. O init lista as do usuário que combinam, mas não copia.
 - "Teste novo em toda fase" não virou pergunta: a exceção continua sendo por fase, com `Exceção aprovada`.
 
@@ -200,18 +200,18 @@ Decidido em 30/12/2026, na etapa 5.
 
 Decidido em 30/12/2026, na etapa 6.
 
-- **Um aviso por situação:** execução iniciada, fase entregue, funcionalidade entregue, espera pela cota, espera pela sua resposta e fim da execução. A última fase não gera dois avisos, e parar com `vik stop` não gera nenhum.
+- **Um aviso por situação:** execução iniciada, fase entregue, funcionalidade entregue, espera pela cota, espera pela sua resposta e fim da execução. A última fase não gera dois avisos, e parar com `tvk stop` não gera nenhum.
 - **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow recusa versão que não conhece, mas não descarta ID repetido, porque o reenvio usa o mesmo (D20).
-- **Entrega** (alterado em 31/12/2026): o evento fica no banco até cada destinatário ser aceito, como descrito em D20. Sem endereço configurado, ele só é guardado se o projeto tem destinatário. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
-- **Nomes** (decidido em 31/12/2026): o terminal, o painel e os avisos mostram nomes de leitura. A funcionalidade usa o título do documento; a fase, o dela; o projeto, o campo `name` da configuração ou o nome da pasta. A inicial fica maiúscula, e o resto não muda; no nome da pasta, siglas comuns também ficam em maiúsculas, como "Sindico IA". Roadmap, arquivos e branches continuam com o nome do arquivo. O `vik init` sempre pergunta o nome e sugere o da pasta. Se a resposta for igual à sugestão, o `name` não é gravado, e o nome continua acompanhando a pasta.
+- **Entrega** (alterado em 31/12/2026): o evento fica no banco até cada destinatário ser aceito, como descrito em D20. Sem endereço configurado, ele só é guardado se o projeto tem destinatário. A nova tentativa acontece no aviso seguinte ou no `tvk notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
+- **Nomes** (decidido em 31/12/2026): o terminal, o painel e os avisos mostram nomes de leitura. A funcionalidade usa o título do documento; a fase, o dela; o projeto, o campo `name` da configuração ou o nome da pasta. A inicial fica maiúscula, e o resto não muda; no nome da pasta, siglas comuns também ficam em maiúsculas, como "Sindico IA". Roadmap, arquivos e branches continuam com o nome do arquivo. O `tvk init` sempre pergunta o nome e sugere o da pasta. Se a resposta for igual à sugestão, o `name` não é gravado, e o nome continua acompanhando a pasta.
 - **Conteúdo** (decidido em 31/12/2026): um só template. O evento leva `status` (`symbol`, `text`), `lines` (`symbol`, `label`, `value`, na ordem de exibição), `action` e `delay`, a linha de atraso, preenchida no envio. Linha sem dado não vai. Texto corrido é uma linha com `symbol` e `label` nulos. Uma linha pode levar `items`, uma lista opcional de 1 a 21 textos prontos, como `["1. Cabeçalho", "e mais 5"]`, que aparece abaixo dela. O Torvik decide o conteúdo, e o n8n só aplica a marcação. `title` e `details` continuam, para o workflow que não conhece as linhas.
 - **Motivo:** até 200 caracteres, em uma linha. Checagem reprovada mostra os comandos; revisão, só o primeiro problema. Se a execução parou antes de uma fase, o aviso traz o motivo, com o nome da funcionalidade nele. Se mais de uma falhou, diz quais, e o motivo da última.
 - **Tempo e custo:** os da fase e da funcionalidade somam todas as execuções, também as que falharam. Os da execução são só dela.
 - **Link do PR:** fica no `git config` da branch, em `ralphPr`, porque no roadmap quem avisa é outro processo. Sem o link, o aviso sai sem ele.
 - **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
-- **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `vik init` pede os dois a quem quer avisos, e o `vik config` altera. A digitação da chave é oculta.
+- **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `tvk init` pede os dois a quem quer avisos, e o `tvk config` altera. A digitação da chave é oculta.
 - **Workflow:** arquivo novo no repositório `n8n`, no caminho `torvik-events`. O antigo continua para os projetos que ainda não trocaram e só entende fase entregue e fim.
-- **Harness configurado** (decidido em 31/12/2026): `harness.configured` leva a configuração aplicada. Sai no fim do `vik init`, se o doctor não apontar ⛔. Com ⛔, fica devido em `projects.settings_due`, e o primeiro `vik doctor` sem ⛔ envia, uma vez só. Vai também para quem escolheu só os avisos importantes, porque confirma o canal. Não pertence a uma execução. Sem destinatário no init, nada é enviado nem guardado; projeto configurado antes disso não envia, e o `vik config` também não.
+- **Harness configurado** (decidido em 31/12/2026): `harness.configured` leva a configuração aplicada. Sai no fim do `tvk init`, se o doctor não apontar ⛔. Com ⛔, fica devido em `projects.settings_due`, e o primeiro `tvk doctor` sem ⛔ envia, uma vez só. Vai também para quem escolheu só os avisos importantes, porque confirma o canal. Não pertence a uma execução. Sem destinatário no init, nada é enviado nem guardado; projeto configurado antes disso não envia, e o `tvk config` também não.
 - **Execução iniciada** (decidido em 31/12/2026): `run.started` sai uma vez por execução, depois das pendências e antes da primeira funcionalidade, também ao retomar e ao tentar de novo pelo painel. Lista os títulos que vão rodar, na ordem. "Ficam de fora" traz as sem aprovação, as puladas ao tentar de novo e as que dependem delas. Sem roadmap, leva só o título do documento. Com tudo entregue, não sai. Quem escolheu só os importantes não recebe.
 - **Limite da lista:** 20 títulos no total, com prioridade para os que vão rodar, e "e mais N". Títulos longos são cortados, conforme a quantidade, para caber nos 2.000 caracteres do Discord mesmo depois do escape.
 - **Menção em título:** nesse aviso, o "@" ganha um caractere invisível depois dele, porque o Telegram notificaria quem tem aquele nome.
@@ -264,12 +264,21 @@ Reenvio e espera:
 
 Decidido em 31/12/2026.
 
-- **Uma lista só:** é a do `vik doctor`, em três grupos. ⛔ não começa; ⚠️ deixa escolher; ℹ️ pede uma confirmação. O `vik run` e o menu perguntam antes de criar a execução; o `vik init` e o `vik doctor` só mostram. O que não depende de escolha, como dependência não instalada, fica em "Observações", só nesses dois.
+- **Uma lista só:** é a do `tvk doctor`, em três grupos. ⛔ não começa; ⚠️ deixa escolher; ℹ️ pede uma confirmação. O `tvk run` e o menu perguntam antes de criar a execução; o `tvk init` e o `tvk doctor` só mostram. O que não depende de escolha, como dependência não instalada, fica em "Observações", só nesses dois.
 - **Opções da execução:** a conferência usa o que vai valer, como `--pr`, a variável do terminal e a escolha do menu, e não só a configuração.
 - **Rodar sem** não é falha: a funcionalidade e as dependentes ficam bloqueadas, sem pergunta nem aviso, e o fim da execução é de sucesso, com o nome delas. A escolha vai em `RALPH_LEFT_OUT` e continua ao tentar de novo pelo painel. A aprovação é lida de novo na vez de cada uma.
 - **Confirmação dos ℹ️:** fica em `.ralph/confirmed.json`, só com um código por item. Um item resolvido não pergunta de novo; um novo, sim.
 - **GitHub e Docker:** cada conferência espera 5 segundos. Sem resposta, vira ℹ️. O GitHub é a única que usa a rede, e só quando a execução abre PR.
-- **Destinatário de avisos sem teste** ficou de fora: o `vik notify` já mostra o resultado no cadastro.
+- **Destinatário de avisos sem teste** ficou de fora: o `tvk notify` já mostra o resultado no cadastro.
+
+## D22. Comando `tvk`
+
+Decidido em 31/12/2026.
+
+- **`tvk` substitui `vik`** como nome do dia a dia. O nome completo, `torvik`, continua igual. Subcomandos, opções, pastas, banco, `torvik.config.json` e variáveis `RALPH_*` não mudaram.
+- **`vik` deixou de existir:** não ficou como apelido nem mostra aviso de troca. Quem já tinha instalado refaz a instalação com `npm rm -g torvik` e `npm link`.
+- **O agente** continua proibido de usar os três nomes, porque o `vik` pode ter sobrado em alguma máquina.
+- **Textos:** um teste recusa o nome antigo em `bin/`, `core/`, `claude/`, `presets/` e no README, fora esse bloqueio. O histórico do Git não foi reescrito.
 
 ## Para o futuro
 

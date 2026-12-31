@@ -1,4 +1,4 @@
-// What the panel and `vik ps` show, read from the database.
+// What the panel and `tvk ps` show, read from the database.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -124,7 +124,7 @@ export function readProgress(execution) {
 
 export const percentOf = ({ done, total }) => (total > 0 ? Math.round((done / total) * 100) : 0);
 
-/** For `vik ps`: the columns of one project. */
+/** For `tvk ps`: the columns of one project. */
 export function summaryOf(execution) {
   const progress = readProgress(execution);
   if (!progress) return { feature: '-', phase: '-', status: 'preparando', percent: '-' };

@@ -1,4 +1,4 @@
-// `vik doctor`: what would stop a run, found before it spends quota. Never
+// `tvk doctor`: what would stop a run, found before it spends quota. Never
 // calls Claude and never shows the value of a variable.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ function checkTools({ config }) {
 
 function checkGit({ root, config }) {
   if (!succeeds('git', ['rev-parse', '--verify', `${config.git.base}^{commit}`], root))
-    return [blocker(`A branch base não existe: ${config.git.base}. Crie a branch ou corrija no \`vik config\`.`)];
+    return [blocker(`A branch base não existe: ${config.git.base}. Crie a branch ou corrija no \`tvk config\`.`)];
   if (config.git.openPr && !succeeds('git', ['remote', 'get-url', 'origin'], root))
     return [blocker('A execução abre PR, mas o projeto não tem o remoto origin. Crie com `git remote add origin <endereço>`.')];
   return [];
@@ -93,7 +93,7 @@ function checkChecks({ root, config, detected }) {
   const forgotten = detected.checks.filter(({ run }) => !commands.includes(run.replace('npm run ', '')) && !commands.includes(run));
   return [
     ...forgotten.map(({ name, run }) => note(`O projeto tem "${run}", que não está em checks (${name}).`)),
-    ...(existsSync(path.join(root, 'node_modules')) ? [] : [note('As dependências não estão instaladas. O primeiro `vik run` instala.')]),
+    ...(existsSync(path.join(root, 'node_modules')) ? [] : [note('As dependências não estão instaladas. O primeiro `tvk run` instala.')]),
   ];
 }
 
@@ -136,7 +136,7 @@ function checkNotifications({ root }) {
   if (isDisabled()) return [];
   const problem = notificationWarning();
   if (problem) return [note(`${problem[0].toUpperCase()}${problem.slice(1)}`)];
-  return listRecipients(root).length > 0 ? [] : [note('Ninguém recebe os avisos deste projeto. Use `vik notify`.')];
+  return listRecipients(root).length > 0 ? [] : [note('Ninguém recebe os avisos deste projeto. Use `tvk notify`.')];
 }
 
 /** They used to be read from there, and would now be a forgotten secret. */
@@ -146,7 +146,7 @@ function checkLeftovers({ root }) {
     const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
     const found = [URL_VARIABLE, KEY_VARIABLE].filter((variable) => new RegExp(`^\\s*(?:export\\s+)?${variable}\\s*=`, 'm').test(text));
     if (found.length === 0) return [];
-    return [note(`O ${name} define ${found.join(' e ')}, que o Torvik não lê mais do projeto. Apague de lá e use \`vik config\`.`)];
+    return [note(`O ${name} define ${found.join(' e ')}, que o Torvik não lê mais do projeto. Apague de lá e use \`tvk config\`.`)];
   });
 }
 

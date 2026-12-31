@@ -41,7 +41,7 @@ export function fakeTools({ dir }, tools) {
   return { PATH: `${bin}:${process.env.PATH}` };
 }
 
-/** `vik` in a real terminal. */
+/** `tvk` in a real terminal. */
 export function openVik(repository, args, env = {}) {
   const command = [process.execPath, path.join(ROOT, 'bin/torvik.mjs'), ...args].map((part) => `"${part}"`).join(' ');
   const child = spawn('script', ['-qec', `stty cols 200; ${command}`, '/dev/null'], {

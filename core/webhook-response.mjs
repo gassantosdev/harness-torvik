@@ -3,10 +3,10 @@
 
 /** `isFromChannel`: the webhook may answer it. The others are found out here. */
 const CAUSES = {
-  'key-refused': { reason: 'o n8n recusou a chave', advice: 'Troque a chave com `vik config`.' },
+  'key-refused': { reason: 'o n8n recusou a chave', advice: 'Troque a chave com `tvk config`.' },
   'workflow-not-found': {
     reason: 'o n8n não encontrou o workflow',
-    advice: 'Publique o workflow no n8n e confira o endereço com `vik config`.',
+    advice: 'Publique o workflow no n8n e confira o endereço com `tvk config`.',
   },
   'channel-disconnected': { reason: 'o canal está desconectado', advice: 'Conecte o canal de novo no serviço que o n8n usa.', isFromChannel: true },
   'channel-credential-refused': {
@@ -17,7 +17,7 @@ const CAUSES = {
   'invalid-recipient': { reason: 'o canal não aceitou o destinatário', advice: 'Confira o destinatário.', isFromChannel: true },
   'no-response': {
     reason: 'sem resposta do webhook ou do canal',
-    advice: 'Confira se o n8n e o canal estão no ar, e o endereço com `vik config`.',
+    advice: 'Confira se o n8n e o canal estão no ar, e o endereço com `tvk config`.',
     isFromChannel: true,
   },
   'unknown-error': { reason: 'erro desconhecido', advice: 'Veja a execução do workflow no n8n.', isFromChannel: true },

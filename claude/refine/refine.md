@@ -39,7 +39,7 @@ Peça aprovação ao fim de cada uma antes de seguir.
 
 - Liste os arquivos gravados, quais estão aprovados e o que ficou em aberto.
 - Diga o que precisa existir antes de rodar (contas, chaves, acessos), sem pedir o valor de nenhum segredo.
-- Não rode o Torvik nem faça commit: o usuário decide. Diga que `vik doctor` confere o projeto e `vik run` executa.
+- Não rode o Torvik nem faça commit: o usuário decide. Diga que `tvk doctor` confere o projeto e `tvk run` executa.
 __GIT__
 
 ---

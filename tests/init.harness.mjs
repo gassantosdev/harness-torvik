@@ -1,4 +1,4 @@
-// Detection, `vik init`, `vik config` and `vik refine`.
+// Detection, `tvk init`, `tvk config` and `tvk refine`.
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -64,7 +64,7 @@ describe('detecção', () => {
     }));
 });
 
-describe('vik init', () => {
+describe('tvk init', () => {
   it('modo rápido: grava o que foi detectado', () =>
     withProject(NEXT, (project) => {
       const { code, output } = project.vik(['init'], QUICK_NEXT);
@@ -158,7 +158,7 @@ describe('vik init', () => {
   });
 
   for (const [name, files, message] of [
-    ['já configurado', { ...NEXT, 'torvik.config.json': '{}' }, /Use `vik config`/],
+    ['já configurado', { ...NEXT, 'torvik.config.json': '{}' }, /Use `tvk config`/],
     ['com pnpm', { ...NEXT, 'pnpm-lock.yaml': '' }, /usa pnpm.*só funciona com npm/],
     ['de outra linguagem', { 'main.py': 'x\n' }, /Não há package\.json/],
   ])
@@ -220,7 +220,7 @@ describe('pasta vazia', () => {
   });
 });
 
-describe('vik config', () => {
+describe('tvk config', () => {
   const CONFIGURED = { ...NEXT, 'torvik.config.json': JSON.stringify({ ...CONFIG, git: { base: 'main' }, limits: { attempts: 2 } }) };
   const position = (output, name) => output.match(new RegExp(`(\\d+)\\) ${name}`))[1];
 
@@ -252,10 +252,10 @@ describe('vik config', () => {
       assert.deepEqual(names(project.config()), ['lint', 'testes', 'build', 'typecheck']);
     }));
   it('sem configuração, aponta o init', () =>
-    withProject(NEXT, (project) => assert.match(project.vik(['config']).output, /Crie com `vik init`/)));
+    withProject(NEXT, (project) => assert.match(project.vik(['config']).output, /Crie com `tvk init`/)));
 });
 
-describe('vik refine', () => {
+describe('tvk refine', () => {
   it('abre o Claude Code com as instruções e o pedido', () =>
     withProject({ ...NEXT, 'torvik.config.json': JSON.stringify(CONFIG) }, (project) => {
       const { code } = project.vik(['refine', 'quero', 'login'], [], { FAKE_MODE: 'pass' });

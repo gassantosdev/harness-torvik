@@ -1,4 +1,4 @@
-// `vik refine`: opens Claude Code to write the roadmap and the phases with the
+// `tvk refine`: opens Claude Code to write the roadmap and the phases with the
 // user. The instructions come from the installation, so no project keeps a copy.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

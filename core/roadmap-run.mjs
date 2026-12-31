@@ -293,7 +293,7 @@ class RoadmapRun {
     if (!this.hasIndependent()) return null;
     const migrations = tryToSave(() => unfinishedMigrations(this.runId, originalOf(row.doc), phase)) ?? [];
     const notice = migrations.length > 0 ? `A fase criou migration, que pode já estar no banco local:\n${migrations.join('\n')}` : null;
-    log(`${row.title}: esperando a sua decisão no painel (vik watch).`);
+    log(`${row.title}: esperando a sua decisão no painel (tvk watch).`);
     const { answer, guidance } = await this.ask(row, { kind: 'failure', notice });
     if (answer === 'exit') {
       if (this.isInterrupted) this.saveStatus(row, 'failed', STOPPED_BY_USER);
@@ -363,7 +363,7 @@ class RoadmapRun {
   }
 }
 
-/** `vik` registers the run before calling the script. */
+/** `tvk` registers the run before calling the script. */
 export async function runRegistered(roadmap, extraArgs) {
   const runId = Number(process.env.TORVIK_RUN_ID) || claimRun(process.cwd(), roadmap, process.pid);
   let end = ['failure', 'O roadmap parou com um erro.'];

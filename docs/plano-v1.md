@@ -18,7 +18,7 @@ Cada etapa termina com todos os testes verdes e com algo que já dá para usar. 
 
 ```
 harness_torvik/
-├── bin/             comando `vik`, ou `torvik`
+├── bin/             comando `tvk`, ou `torvik`
 ├── core/            loop, roadmap, painel, menu, dependências
 ├── store/           banco: esquema, migrações, acesso
 ├── init/            perguntas, detecção, doctor
@@ -41,8 +41,8 @@ O `torvik` roda um documento de fases num projeto que só tem o `torvik.config.j
 | 1.3 Ler e validar o `torvik.config.json` | Campo faltando, tipo errado ou versão desconhecida param com mensagem clara |
 | 1.4 Trocar por configuração o que é fixo: checagens, pastas de código, `setup`, `blankEnv`, caminhos e comandos, `git.branch` e `git.visible` | O mesmo loop passa com uma configuração `nestjs` e outra `nextjs` |
 | 1.5 Trazer do `sindico-ia` a subida do banco local, a checagem do `web/` e os evals aprovados | Cada opção roda quando configurada e não roda quando ausente |
-| 1.6 Comando `vik` (ou `torvik`), instalado na máquina, com execução em segundo plano, uma por projeto (D12) | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git. Fechar o painel não para a execução |
-| 1.7 Proteger a configuração, a pasta do harness, o banco e o registro das execuções contra o agente, e impedir que ele use o `vik` | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |
+| 1.6 Comando `tvk` (ou `torvik`), instalado na máquina, com execução em segundo plano, uma por projeto (D12) | Funciona de qualquer subpasta de um projeto e recusa fora de um repositório Git. Fechar o painel não para a execução |
+| 1.7 Proteger a configuração, a pasta do harness, o banco e o registro das execuções contra o agente, e impedir que ele use o `tvk` | Alterar qualquer um durante a fase para o loop. Um projeto com `disableAllHooks: true` continua sem acesso ao `.env` |
 
 **Se a 1.1 falhar, o desenho é revisto antes da 1.2.**
 
@@ -104,7 +104,7 @@ A aprovação é a linha `**Status:** aprovada` no topo do documento de fases (D
 | 5.5 Arquitetura válida para o agente e o revisor | As regras escolhidas aparecem nos dois pedidos |
 | 5.6 `torvik config` | Altera uma resposta sem mexer nas outras |
 | 5.7 `torvik doctor` | Acusa comando negado, ferramenta ausente, variável de produção e pasta não confiável, sem chamar o Claude |
-| 5.8 Trazer o `refinar-projeto` e os modelos, como `vik refine` (D18) | Os documentos gerados são aceitos pelo loop |
+| 5.8 Trazer o `refinar-projeto` e os modelos, como `tvk refine` (D18) | Os documentos gerados são aceitos pelo loop |
 
 ## Etapa 6: notificações
 

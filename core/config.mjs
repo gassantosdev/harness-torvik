@@ -75,7 +75,7 @@ export function loadConfig(directory = process.cwd()) {
     text = readFileSync(path.join(directory, CONFIG_FILE), 'utf8');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    throw new Error(`falta o ${CONFIG_FILE} em ${directory}. Crie com \`vik init\`.`);
+    throw new Error(`falta o ${CONFIG_FILE} em ${directory}. Crie com \`tvk init\`.`);
   }
   return parseConfig(text);
 }

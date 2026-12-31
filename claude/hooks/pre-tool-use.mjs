@@ -233,8 +233,8 @@ function checkOutsidePaths(segments) {
 
 /** The agent must not stop, pause or start the execution it is part of. */
 function checkOwnCommand(segment) {
-  const program = /^(?:\S+=\S*\s+)*(?:(?:npx|exec|command|nohup|env)\s+)*(?:(?:ba|z)?sh\s+-c\s+)?["']?(?:\S*\/)?(?:vik|torvik)(?=["'\s]|$)/;
-  if (program.test(segment)) block('no loop, o comando vik é só do usuário.');
+  const program = /^(?:\S+=\S*\s+)*(?:(?:npx|exec|command|nohup|env)\s+)*(?:(?:ba|z)?sh\s+-c\s+)?["']?(?:\S*\/)?(?:tvk|torvik|vik)(?=["'\s]|$)/;
+  if (program.test(segment)) block('no loop, o comando tvk é só do usuário.');
 }
 
 function checkCommand(command, protection) {

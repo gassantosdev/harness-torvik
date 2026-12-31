@@ -1,5 +1,5 @@
-// The address and the key of the webhook, asked by `vik init` and
-// `vik config`. They live in the file of the machine, never in the project.
+// The address and the key of the webhook, asked by `tvk init` and
+// `tvk config`. They live in the file of the machine, never in the project.
 import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 

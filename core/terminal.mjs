@@ -1,4 +1,4 @@
-// Questions in the terminal, for the menu, `vik init` and `vik config`.
+// Questions in the terminal, for the menu, `tvk init` and `tvk config`.
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 

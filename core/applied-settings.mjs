@@ -1,5 +1,5 @@
-// "Harness configurado": tells who receives the notifications what `vik init`
-// applied. With an error it waits for the first `vik doctor` without one.
+// "Harness configurado": tells who receives the notifications what `tvk init`
+// applied. With an error it waits for the first `tvk doctor` without one.
 import { architecturesOf } from './architectures.mjs';
 import { PRESETS } from './config-questions.mjs';
 import { loadConfig } from './config.mjs';
@@ -55,7 +55,7 @@ export function describeSettings(config, recipients) {
 
 const isDue = (projectId) => database().prepare('SELECT settings_due AS due FROM projects WHERE id = ?').get(projectId)?.due === 1;
 
-/** For the end of `vik init`. Without anybody to receive it, nothing is kept. */
+/** For the end of `tvk init`. Without anybody to receive it, nothing is kept. */
 function markDue(root) {
   if (listRecipients(root).length === 0) return;
   const db = database();
@@ -80,19 +80,19 @@ async function sendDue(root, isReady) {
   const recipients = listRecipients(root);
   if (recipients.length === 0 || !isDue(config.projectId)) return;
   if (!isReady) {
-    console.log('A mensagem com a configuração sai quando o `vik doctor` passar.');
+    console.log('A mensagem com a configuração sai quando o `tvk doctor` passar.');
     return;
   }
   if (!keepSettings(root, config, recipients)) return;
   const problem = await deliverPending(root, config.projectId);
-  if (problem) console.log(`Há avisos esperando: ${explain(problem)} O Torvik tenta de novo no próximo aviso ou no \`vik notify\`.`);
+  if (problem) console.log(`Há avisos esperando: ${explain(problem)} O Torvik tenta de novo no próximo aviso ou no \`tvk notify\`.`);
   else if (hasDestination()) console.log('Configuração enviada a quem recebe os avisos.');
-  else console.log('A mensagem com a configuração espera o endereço do webhook. Configure com `vik config`.');
+  else console.log('A mensagem com a configuração espera o endereço do webhook. Configure com `tvk config`.');
 }
 
 /**
  * After the report of the doctor. `isReady` is its result, and `isNew` is for
- * the end of `vik init`. Never throws: neither of them depends on this.
+ * the end of `tvk init`. Never throws: neither of them depends on this.
  */
 export async function reportSettings(root, isReady, { isNew = false } = {}) {
   if (isDisabled()) return;
