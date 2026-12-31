@@ -48,7 +48,7 @@ describe('de onde vêm o endereço e a chave', () => {
       for (const name of ['.env.local', '.env']) repository.write(name, `RALPH_WEBHOOK_URL=${project.url}\nRALPH_WEBHOOK_KEY=outra\n`);
       const { code, output } = repository.loop(ON);
       assert.equal(code, 0, output);
-      assert.deepEqual(torvik.received().map(({ key, body }) => [key, body.type]), [[KEY, 'run.completed']]);
+      assert.deepEqual(torvik.received().map(({ key, body }) => [key, body.type]), [[KEY, 'run.started'], [KEY, 'run.completed']]);
       assert.deepEqual(project.received(), []);
       assert.ok(!output.includes(KEY), output);
     });
@@ -68,7 +68,7 @@ describe('de onde vêm o endereço e a chave', () => {
     withRepository(ignored, (repository) => {
       writeMachine(repository, `RALPH_WEBHOOK_URL=${torvik.url}\n`);
       repository.loop(terminal.env);
-      assert.deepEqual([torvik.types(), terminal.types()], [[], ['run.completed']]);
+      assert.deepEqual([torvik.types(), terminal.types()], [[], ['run.started', 'run.completed']]);
     });
   });
 });
@@ -83,7 +83,7 @@ describe('vik init', () => {
       assert.ok(output.search(SHARED) < output.indexOf('Endereço do webhook'), output);
       assert.equal(settings(project), `RALPH_WEBHOOK_URL=${webhook.url}\nRALPH_WEBHOOK_KEY=${KEY}\n`);
       assert.equal(modeOf(project), 0o600);
-      assert.deepEqual(webhook.received().map(({ key, body }) => [key, body.type]), [[KEY, 'test']]);
+      assert.deepEqual(webhook.received().map(({ key, body }) => [key, body.type]), [[KEY, 'test'], [KEY, 'harness.configured']]);
       assert.ok(!output.includes(KEY), output);
       assert.doesNotMatch(project.read('torvik.config.json'), /127\.0\.0\.1|chave-secreta/);
     });

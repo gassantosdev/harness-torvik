@@ -9,17 +9,14 @@ import { fileURLToPath } from 'node:url';
 
 import { database, transaction } from './database.mjs';
 import { isRoadmap, titleOf } from './document.mjs';
-import { clean, compose, lateNotice, MAX_TEXT, shortReason } from './messages.mjs';
+import { EVENT_VERSION, findEventErrors, IMPORTANT } from './event-format.mjs';
+import { clean, compose, lateNotice, shortReason } from './messages.mjs';
 import { capitalize } from './names.mjs';
 import { listRecipients } from './recipients.mjs';
 import { hasDestination, isDisabled, send, TIMEOUT_MS } from './webhook.mjs';
 import { reasonOf } from './webhook-response.mjs';
 import { tryGit } from './workpoint.mjs';
 
-/** Of the format. The workflow refuses the ones it does not know. */
-export const EVENT_VERSION = 1;
-const IMPORTANT = ['answer.waiting', 'run.completed', 'run.failed'];
-export const EVENT_TYPES = ['phase.completed', 'feature.completed', 'quota.waiting', ...IMPORTANT, 'test'];
 /** Longer than the wait, or another process would send the same event. */
 const CLAIM_MS = 2 * TIMEOUT_MS;
 const LATE_MS = 10 * 60_000;
@@ -101,13 +98,13 @@ function spentOn(db, runId, { type, context: { run, last, feature } }) {
 
 /**
  * Options: `doc` is the feature, or the last one that ran; `message` is the reason, or the title of the end;
- * `until` and `kind` are of the waits; `delivered` is { done, total }, of a roadmap.
+ * `until` and `kind` are of the waits; `delivered` is { done, total }, and `starting` comes from run-start.mjs, both of a roadmap.
  */
-function buildEvent(db, runId, type, { doc = null, message = '', note = null, until = null, kind = null, delivered = null }) {
+function buildEvent(db, runId, type, { doc = null, message = '', note = null, until = null, kind = null, delivered = null, starting = null }) {
   const context = readContext(db, runId, doc);
   const { run, last } = context;
-  const isEnd = type.startsWith('run.');
-  const feature = isEnd && !doc ? null : describeFeature(context, doc);
+  const isOfRun = type.startsWith('run.');
+  const feature = isOfRun && !doc ? null : describeFeature(context, doc);
   let failure = null;
   if (type === 'run.failed') failure = describeStop({ last: doc && last, feature }, { message, note });
   else if (kind === 'failure') failure = { ...readFailure(last, message), hasPlace: true };
@@ -128,7 +125,7 @@ function buildEvent(db, runId, type, { doc = null, message = '', note = null, un
     durationMs,
   };
   const text = compose(type, {
-    ...{ ...event, until, kind, delivered, message },
+    ...{ ...event, until, kind, delivered, starting, message },
     ...failure,
     phases: context.feature && { done: context.feature.donePhases, total: context.feature.phases },
     document: isRoadmap(path.join(run.root, run.document)) ? null : run.document,
@@ -136,43 +133,6 @@ function buildEvent(db, runId, type, { doc = null, message = '', note = null, un
   });
   return { ...event, until: until === null ? null : new Date(until).toISOString(), delay: null, ...text };
 }
-
-const isText = (value) => typeof value === 'string' && value !== '' && value.length <= MAX_TEXT;
-const isTextOrNull = (value) => value === null || isText(value);
-/** These fields, and no other. */
-const hasFields = (value, fields) =>
-  Object.keys(value ?? {}).every((name) => Object.hasOwn(fields, name)) &&
-  Object.entries(fields).every(([name, isValid]) => value?.[name] !== undefined && isValid(value[name]));
-const STATUS = { symbol: isText, text: isText };
-const LINE = { symbol: isTextOrNull, label: isTextOrNull, value: isText };
-
-const SHAPE = {
-  version: (value) => value === EVENT_VERSION,
-  id: (value) => /^[0-9a-f-]{36}$/.test(value),
-  type: (value) => EVENT_TYPES.includes(value),
-  createdAt: (value) => !Number.isNaN(Date.parse(value)),
-  project: (value) => typeof value === 'string' && value !== '',
-  source: (value) => typeof value === 'string',
-  feature: (value) => value === null || typeof value.name === 'string',
-  phase: (value) => value === null || Number.isInteger(value.number),
-  attempt: (value) => value === null || Number.isInteger(value.number),
-  costUsd: (value) => value === null || value >= 0,
-  durationMs: (value) => value === null || value >= 0,
-  until: (value) => value === null || !Number.isNaN(Date.parse(value)),
-  delay: isTextOrNull,
-  title: isText,
-  details: (value) => typeof value === 'string' && value.length <= MAX_TEXT,
-  status: (value) => hasFields(value, STATUS),
-  lines: (value) => Array.isArray(value) && value.every((line) => hasFields(line, LINE)),
-  action: isTextOrNull,
-  recipients: (value) => Array.isArray(value) && value.every(({ platform, to }) => platform && to),
-};
-
-/** What does not follow the format: fields missing, unknown or wrong. */
-export const findEventErrors = (event) => [
-  ...Object.keys(event).filter((name) => !Object.hasOwn(SHAPE, name)),
-  ...Object.keys(SHAPE).filter((name) => event[name] === undefined || !SHAPE[name](event[name])),
-];
 
 const wants = ({ scope }, type) => scope === 'all' || IMPORTANT.includes(type);
 const toPayload = ({ platform, address }) => ({ platform, to: address });
@@ -238,22 +198,23 @@ export async function deliverPending(root, projectId) {
   return problem;
 }
 
-function keep(db, runId, projectId, event) {
+/** Inside a transaction: who calls may have more to write with it. */
+export function keep(db, runId, projectId, event) {
+  const errors = findEventErrors({ ...event, recipients: [] });
+  if (errors.length > 0) throw new Error(`evento inválido: ${errors.join(', ')}`);
   const now = Date.now();
-  transaction(db, () => {
-    db.prepare('DELETE FROM events WHERE created_at < ? OR (delivered_at IS NULL AND created_at < ?)').run(
-      now - KEPT.deliveredMs,
-      now - KEPT.pendingMs,
-    );
-    db.prepare('INSERT INTO events (id, project_id, run_id, type, body, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
-      event.id,
-      projectId,
-      runId,
-      event.type,
-      JSON.stringify(event),
-      now,
-    );
-  });
+  db.prepare('DELETE FROM events WHERE created_at < ? OR (delivered_at IS NULL AND created_at < ?)').run(
+    now - KEPT.deliveredMs,
+    now - KEPT.pendingMs,
+  );
+  db.prepare('INSERT INTO events (id, project_id, run_id, type, body, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    event.id,
+    projectId,
+    runId,
+    event.type,
+    JSON.stringify(event),
+    now,
+  );
 }
 
 /** Never throws: the phase that is going well does not depend on this. */
@@ -265,9 +226,7 @@ export async function notify(runId, type, options = {}) {
     // Without an address, it waits for one only if there is someone to receive it.
     if (!hasDestination() && listRecipients(run.root).length === 0) return;
     const event = buildEvent(db, runId, type, options);
-    const errors = findEventErrors({ ...event, recipients: [] });
-    if (errors.length > 0) throw new Error(`evento inválido: ${errors.join(', ')}`);
-    keep(db, runId, run.projectId, event);
+    transaction(db, () => keep(db, runId, run.projectId, event));
     const problem = await deliverPending(run.root, run.projectId);
     if (problem) console.log(`[ralph] aviso: notificação não entregue: ${reasonOf(problem)}. Vou tentar de novo no próximo aviso.`);
   } catch (error) {
@@ -275,15 +234,15 @@ export async function notify(runId, type, options = {}) {
   }
 }
 
+export const eventOutsideRun = (type, project, facts = {}) => ({
+  ...{ version: EVENT_VERSION, id: randomUUID(), type, createdAt: new Date().toISOString() },
+  ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null, delay: null },
+  ...compose(type, facts),
+});
+
 /** Not kept: the user is looking. Returns what `send` does. */
-export function sendTest(root, project, recipients) {
-  return send(root, {
-    ...{ version: EVENT_VERSION, id: randomUUID(), type: 'test', createdAt: new Date().toISOString() },
-    ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null, delay: null },
-    ...compose('test', {}),
-    recipients: recipients.map(toPayload),
-  });
-}
+export const sendTest = (root, project, recipients) =>
+  send(root, { ...eventOutsideRun('test', project), recipients: recipients.map(toPayload) });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [type, message, doc] = process.argv.slice(2);

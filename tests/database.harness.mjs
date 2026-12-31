@@ -87,7 +87,7 @@ describe('banco', () => {
         const [name] = process.argv.slice(1);
         const db = database();
         for (let i = 0; i < 200; i += 1)
-          transaction(db, () => db.prepare('INSERT INTO projects VALUES (?, ?, ?)').run(name + i, name, '/'));`;
+          transaction(db, () => db.prepare('INSERT INTO projects (id, name, root) VALUES (?, ?, ?)').run(name + i, name, '/'));`;
       const results = await Promise.all(['a', 'b', 'c', 'd'].map((name) => runNode(code, dir, [name])));
       for (const { code, output } of results) assert.equal(code, 0, output);
       assert.deepEqual(read(path.join(dir, 'torvik/torvik.db'), 'SELECT count(*) AS total FROM projects'), [{ total: 800 }]);

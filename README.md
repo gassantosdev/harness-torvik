@@ -99,11 +99,12 @@ Se a execução parar por falha, limite semanal, `vik stop` ou computador deslig
 
 ### Avisos
 
-O harness avisa quando uma fase ou funcionalidade é entregue, quando espera a cota ou a sua resposta, e no fim. Quem entrega é um webhook, como o workflow `Torvik Notifications` do n8n, por Discord, Telegram ou WhatsApp.
+O harness avisa quando a execução começa, com a lista do que vai ser feito, quando uma fase ou funcionalidade é entregue, quando espera a cota ou a sua resposta, e no fim. Quem entrega é um webhook, como o workflow `Torvik Notifications` do n8n, por Discord, Telegram ou WhatsApp.
 
 1. O `vik init` pergunta se você quer receber avisos e, se sim, pede o endereço e a chave do webhook. Depois, altere os dois no `vik config`. Se já existem, Enter mantém.
 2. Em seguida, ele pede um ou mais canais e, para cada um, os destinatários e quais avisos enviar. No WhatsApp e no Telegram, separe vários por vírgula; no Discord, cada cadastro recebe um canal do servidor.
 3. Um teste vai a todos, e a tela mostra o resultado de cada um. Se algum foi recusado, corrija só ele. Depois, tudo isso fica no `vik notify`.
+4. No fim do `vik init`, todos recebem a configuração aplicada, sem nenhum valor secreto. Se houver ⛔, ela sai quando o `vik doctor` passar. Mudar algo no `vik config` não envia outra.
 
 O terminal, o painel e os avisos mostram o título do documento de fases e o nome do projeto. O `vik init` sugere o nome da pasta: `sindico-ia` vira "Sindico IA". Para usar outro, como "Síndico IA", responda com ele ou altere "Nome do projeto" no `vik config`.
 

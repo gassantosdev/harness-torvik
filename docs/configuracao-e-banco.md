@@ -89,7 +89,7 @@ Regras de leitura:
 
 O que foi descoberto e os valores padrão aparecem no resumo, onde cada item pode ser corrigido pelo número antes de gravar. `vik init --full` faz todas as perguntas abaixo, e `vik config` altera uma por vez, com as mesmas explicações.
 
-O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `vik config` altera depois, e os destinatários, que ficam com o `vik notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`.
+O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `vik config` altera depois, e os destinatários, que ficam com o `vik notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`. Se a conferência não achar ⛔, quem recebe os avisos ganha uma mensagem com a configuração aplicada; se achar, ela sai no primeiro `vik doctor` sem ⛔.
 
 | Tema | Perguntas |
 |---|---|
@@ -118,7 +118,7 @@ Um projeto pode usar mais de uma plataforma. No Telegram e no WhatsApp, separe o
 
 | Tabela | Guarda |
 |---|---|
-| `projects` | ID, nome e pasta |
+| `projects` | ID, nome, pasta e se a mensagem com a configuração ainda está devida |
 | `recipients` | Plataforma, destinatário e eventos que recebe, por projeto |
 | `features` | Ordem, dependências, status, especificação congelada e ID externo |
 | `phases` | Fases de cada funcionalidade e a situação de cada uma |

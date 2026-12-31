@@ -18,6 +18,7 @@ import { notify } from './notifications.mjs';
 import { ask } from './questions.mjs';
 import { collect, unfinishedMigrations } from './resume.mjs';
 import { chooseParent, committedPhases, inspect, loadRoadmap, planOf, statusTable } from './roadmap-index.mjs';
+import { announceStart } from './run-start.mjs';
 import { claimRun, endRun, STOPPED_BY_USER } from './runs.mjs';
 import { notificationWarning } from './webhook.mjs';
 import { clean, committedSince, git, isDirty, saveWork, setAside, tryGit, uncommitted } from './workpoint.mjs';
@@ -74,6 +75,7 @@ class RoadmapRun {
     this.collectLeftovers();
     mkdirSync('.ralph', { recursive: true });
     this.savePlan();
+    await announceStart(this);
     for (let row = this.nextRow(); row && !this.isOver; row = this.nextRow()) await this.handle(row);
 
     const failed = this.namesOf('failed');

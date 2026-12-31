@@ -21,7 +21,7 @@ function listen({ dir }) {
 }
 
 describe('sem a funcionalidade pendente', () => {
-  it('sem terminal: as outras rodam sem espera nem aviso, e o log diz o que ficou de fora', () =>
+  it('sem terminal: as outras rodam sem espera nem pergunta, e o log diz o que ficou de fora', () =>
     withPending(patient(pendingFiles(FOUR, { drafts: ['beta'], before: '- Conta no Stripe' })), async (repository) => {
       const events = listen(repository);
       const { code, output } = repository.vik(['run'], events.env);
@@ -32,7 +32,7 @@ describe('sem a funcionalidade pendente', () => {
       const log = logOf(repository);
       assert.match(log, /Beta: ficou de fora[^\n]*aprovação/);
       assert.match(log, /Gama: bloqueada/);
-      assert.deepEqual(events.types(), ['feature.completed', 'feature.completed', 'run.completed']);
+      assert.deepEqual(events.types(), ['run.started', 'feature.completed', 'feature.completed', 'run.completed']);
       assert.match(repository.status(), /Alfa +entregue[\s\S]*Beta +aguardando aprovação[\s\S]*Delta +entregue/);
       // It was the choice of the user, not a failure.
       assert.match(repository.panel(), /✅ Roadmap concluído, sem: Beta, Gama/);

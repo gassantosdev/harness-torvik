@@ -18,8 +18,9 @@ const PRIVATE = [PHONE, CHANNEL, OTHER_CHANNEL, 'chave-falsa'];
 const OFFLINE = 'http://127.0.0.1:9/';
 const ACCEPTED = { refused: {} };
 /** Add, the platform, the address and every notification. */
-const DISCORD = ['2', '1', CHANNEL, '1'];
-const WHATSAPP = ['2', '3', PHONE, '1'];
+/** Only the important ones: of a run with one phase, they receive only the end. */
+const DISCORD = ['2', '1', CHANNEL, '2'];
+const WHATSAPP = ['2', '3', PHONE, '2'];
 const ARRIVED = 's';
 const LEAVE = '1';
 
@@ -186,7 +187,7 @@ describe('espera', () => {
       const without = { RALPH_NOTIFY_CMD: undefined };
       register(repository, { env: without }, ...DISCORD);
       assert.equal(repository.loop(without).code, 0);
-      assert.equal(countPending(repository), 1);
+      assert.equal(countPending(repository), 2);
       register(repository, webhook);
       assert.deepEqual(webhook.types(), ['run.completed']);
       assert.equal(countPending(repository), 0);
@@ -194,22 +195,24 @@ describe('espera', () => {
 
   it('webhook mudo: a execução termina, o aviso fica, e outro processo não o envia ao mesmo tempo', () =>
     withProject(async (repository, webhook) => {
+      webhook.answerWith(200, ACCEPTED);
+      register(repository, webhook, ...DISCORD, ARRIVED);
       webhook.answerWith(200, { isSilent: true });
       const env = { ...repository.env(), ...webhook.env };
       delete env.RALPH_NOTIFY_CMD;
       const loop = spawn('bash', [path.join(ROOT, 'core/loop.sh'), '.harness/phases.md'], { cwd: repository.dir, env, stdio: 'ignore' });
       const ended = new Promise((resolve) => loop.on('close', resolve));
-      await until(() => webhook.received().length === 1, 'o aviso sair');
+      await until(() => events(webhook).length === 1, 'o aviso sair');
       // Longer than a reservation that did not follow the wait.
       await new Promise((resolve) => setTimeout(resolve, 20_000));
       register(repository, webhook);
-      assert.equal(webhook.received().length, 1);
+      assert.equal(events(webhook).length, 1);
 
       assert.equal(await ended, 0);
       assert.equal(countPending(repository), 1);
       webhook.answerWith(200, ACCEPTED);
       register(repository, webhook);
-      assert.equal(webhook.received().length, 2);
+      assert.equal(events(webhook).length, 2);
       assert.equal(countPending(repository), 0);
     }));
 });

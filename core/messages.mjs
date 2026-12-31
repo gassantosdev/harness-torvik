@@ -13,6 +13,8 @@ export const clean = (text, limit = MAX_TEXT) => {
   const short = String(text ?? '').replace(SECRET, '[oculto]').replace(/[ \t]+/g, ' ').trim();
   return short.length > limit ? `${short.slice(0, limit - 1)}…` : short;
 };
+/** The channel would notify whoever has that name. The invisible character keeps the text as it was written. */
+export const withoutMentions = (text) => text.replaceAll('@', '@\u2060');
 const cleanReason = (text) => clean(clean(text, Infinity).replace(/\s+/g, ' '), MAX_REASON);
 
 export const timeOf = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -40,8 +42,23 @@ export function shortReason(text) {
 const placed = ({ number, total }, name) => [number && `${number}/${total}`, name].filter(Boolean).join(' · ');
 const counted = ({ done, total }) => `${done} de ${total}`;
 
-/** Every line there is, in order: symbol, name and value. */
+/** In order: applied-settings.mjs writes the values. */
+const SETTINGS = [
+  ['type', '🧱', 'Projeto'],
+  ['checks', '✔️', 'Checagens'],
+  ['models', '🤖', 'Modelos'],
+  ['limits', '🔁', 'Limites'],
+  ['waits', '⏳', 'Esperas'],
+  ['git', '🌿', 'Git'],
+  ['protections', '🛡️', 'Proteções'],
+  ['channels', '🔔', 'Avisos'],
+];
+
+/** Every line there is, in order: symbol, name, value and, in a few, the items below it. */
 const LINES = [
+  ['runs', '📋', 'Funcionalidades', ({ starting }) => starting?.runs.count, ({ starting }) => starting.runs.items],
+  ['out', '⏸️', 'Ficam de fora', ({ starting }) => starting?.out.count || '', ({ starting }) => starting.out.items],
+  ['document', '📋', 'Funcionalidade', ({ feature }) => feature && withoutMentions(feature.name)],
   ['feature', '📋', 'Funcionalidade', ({ feature }) => feature && placed(feature, feature.name)],
   ['phase', '🧩', 'Fase', ({ phase }) => phase && placed(phase, phase.title)],
   ['phases', '🧩', 'Fases', ({ phases }) => phases && counted(phases)],
@@ -52,6 +69,7 @@ const LINES = [
   ['inFeature', '⏱️', 'Na funcionalidade', timeAndCost],
   ['inRun', '⏱️', 'Na execução', timeAndCost],
   ['link', '🔗', 'PR', ({ link }) => link],
+  ...SETTINGS.map(([key, symbol, label]) => [key, symbol, label, ({ settings }) => settings?.[key]]),
 ];
 
 function timeAndCost({ durationMs, costUsd }) {
@@ -78,8 +96,15 @@ const WAITING_APPROVAL = {
   title: ({ feature }) => `${feature.name} espera a sua aprovação`,
 };
 
-/** Title and details are what the workflow without the lines reads. */
+/** Title and details are what the workflow without the lines reads. Without its own, the details repeat the lines. */
 const TEMPLATES = {
+  'run.started': {
+    symbol: '🚀',
+    status: () => 'Execução iniciada',
+    lines: ['runs', 'out', 'document'],
+    action: () => 'Acompanhe com `vik watch`.',
+    title: () => 'Execução iniciada',
+  },
   'phase.completed': {
     symbol: '✅',
     status: () => 'Fase concluída',
@@ -119,6 +144,13 @@ const TEMPLATES = {
     title: () => 'A execução parou',
     details: (facts) => `${facts.message}\n${spent(facts)}`,
   },
+  'harness.configured': {
+    symbol: '⚙️',
+    status: () => 'Harness configurado',
+    lines: SETTINGS.map(([key]) => key),
+    action: () => 'Para alterar, use `vik config`.',
+    title: () => 'Harness configurado',
+  },
   test: {
     symbol: '🔔',
     status: () => 'Teste',
@@ -129,16 +161,21 @@ const TEMPLATES = {
   },
 };
 
-/** `lines` is [{ symbol, label, value }]; a line of plain text has neither symbol nor label. */
+/** `lines` is [{ symbol, label, value, items? }]; a line of plain text has neither symbol nor label. */
 export function compose(type, given) {
   const facts = { costUsd: 0, durationMs: 0, ...given };
   const template = facts.kind === 'approval' ? WAITING_APPROVAL : TEMPLATES[type];
   const lines = LINES.filter(([key]) => template.lines.includes(key))
-    .map(([, symbol, label, read]) => ({ symbol, label, value: clean(read(facts)) }))
-    .filter(({ value }) => value !== '');
+    .map(([, symbol, label, read, readItems]) => ({ symbol, label, value: clean(read(facts)), readItems }))
+    .filter(({ value }) => value !== '')
+    .map(({ readItems, ...line }) => {
+      const items = readItems?.(facts) ?? [];
+      return items.length > 0 ? { ...line, items } : line;
+    });
+  const details = template.details?.(facts) ?? lines.flatMap(({ label, value, items = [] }) => [`${label}: ${value}`, ...items]).join('\n');
   return {
     title: clean(template.title(facts)),
-    details: clean(template.details(facts)),
+    details: clean(details),
     status: { symbol: template.symbol, text: template.status(facts) },
     lines: template.text ? [...lines, { symbol: null, label: null, value: template.text }] : lines,
     action: template.action?.(facts) ?? null,

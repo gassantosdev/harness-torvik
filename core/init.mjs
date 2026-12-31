@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { reportSettings } from './applied-settings.mjs';
 import { valueAt } from './config-questions.mjs';
 import { CONFIG_FILE, parseConfig } from './config.mjs';
 import { detectProject, suggestSkills } from './detect.mjs';
@@ -125,7 +126,7 @@ async function main() {
   if (skills.length > 0)
     console.log(`Skills suas que combinam com o projeto: ${skills.join(', ')}.\nPara o agente usar, copie de ~/.claude/skills para .claude/skills.\n`);
   await offerNotifications(terminal);
-  printReport(root);
+  await reportSettings(root, printReport(root), { isNew: true });
   console.log('\nPróximo passo:');
   if (detected.isEmpty) console.log('  Confira o fases-base.md e aprove com "**Status:** aprovada" no topo.');
   console.log('  `vik refine` escreve o roadmap e as fases com você, e `vik run` executa.');
