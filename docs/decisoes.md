@@ -211,6 +211,8 @@ Decidido em 30/12/2026, na etapa 6.
 - **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
 - **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `vik init` pede os dois a quem quer avisos, e o `vik config` altera. A digitação da chave é oculta.
 - **Workflow:** arquivo novo no repositório `n8n`, no caminho `torvik-events`. O antigo continua para os projetos que ainda não trocaram e só entende fase entregue e fim.
+- **Harness configurado** (decidido em 31/12/2026): `harness.configured` leva a configuração aplicada. Sai no fim do `vik init`, se o doctor não apontar ⛔. Com ⛔, fica devido em `projects.settings_due`, e o primeiro `vik doctor` sem ⛔ envia, uma vez só. Vai também para quem escolheu só os avisos importantes, porque confirma o canal. Não pertence a uma execução. Sem destinatário no init, nada é enviado nem guardado; projeto configurado antes disso não envia, e o `vik config` também não.
+- **Proteções na mensagem:** só o tipo, nunca o nome da variável, da pasta ou do comando.
 - **Meta:** o texto livre só chega dentro da janela de 24 h. Fora dela, é preciso um modelo aprovado.
 
 ## D20. Resposta do webhook

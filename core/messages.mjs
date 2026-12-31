@@ -40,6 +40,18 @@ export function shortReason(text) {
 const placed = ({ number, total }, name) => [number && `${number}/${total}`, name].filter(Boolean).join(' · ');
 const counted = ({ done, total }) => `${done} de ${total}`;
 
+/** In order: applied-settings.mjs writes the values. */
+const SETTINGS = [
+  ['type', '🧱', 'Projeto'],
+  ['checks', '✔️', 'Checagens'],
+  ['models', '🤖', 'Modelos'],
+  ['limits', '🔁', 'Limites'],
+  ['waits', '⏳', 'Esperas'],
+  ['git', '🌿', 'Git'],
+  ['protections', '🛡️', 'Proteções'],
+  ['channels', '🔔', 'Avisos'],
+];
+
 /** Every line there is, in order: symbol, name and value. */
 const LINES = [
   ['feature', '📋', 'Funcionalidade', ({ feature }) => feature && placed(feature, feature.name)],
@@ -52,6 +64,7 @@ const LINES = [
   ['inFeature', '⏱️', 'Na funcionalidade', timeAndCost],
   ['inRun', '⏱️', 'Na execução', timeAndCost],
   ['link', '🔗', 'PR', ({ link }) => link],
+  ...SETTINGS.map(([key, symbol, label]) => [key, symbol, label, ({ settings }) => settings?.[key]]),
 ];
 
 function timeAndCost({ durationMs, costUsd }) {
@@ -78,7 +91,7 @@ const WAITING_APPROVAL = {
   title: ({ feature }) => `${feature.name} espera a sua aprovação`,
 };
 
-/** Title and details are what the workflow without the lines reads. */
+/** Title and details are what the workflow without the lines reads. Without its own, the details repeat the lines. */
 const TEMPLATES = {
   'phase.completed': {
     symbol: '✅',
@@ -119,6 +132,13 @@ const TEMPLATES = {
     title: () => 'A execução parou',
     details: (facts) => `${facts.message}\n${spent(facts)}`,
   },
+  'harness.configured': {
+    symbol: '⚙️',
+    status: () => 'Harness configurado',
+    lines: SETTINGS.map(([key]) => key),
+    action: () => 'Para alterar, use `vik config`.',
+    title: () => 'Harness configurado',
+  },
   test: {
     symbol: '🔔',
     status: () => 'Teste',
@@ -136,9 +156,10 @@ export function compose(type, given) {
   const lines = LINES.filter(([key]) => template.lines.includes(key))
     .map(([, symbol, label, read]) => ({ symbol, label, value: clean(read(facts)) }))
     .filter(({ value }) => value !== '');
+  const details = template.details?.(facts) ?? lines.map(({ label, value }) => `${label}: ${value}`).join('\n');
   return {
     title: clean(template.title(facts)),
-    details: clean(template.details(facts)),
+    details: clean(details),
     status: { symbol: template.symbol, text: template.status(facts) },
     lines: template.text ? [...lines, { symbol: null, label: null, value: template.text }] : lines,
     action: template.action?.(facts) ?? null,

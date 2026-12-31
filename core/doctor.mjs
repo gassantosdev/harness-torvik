@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { reportSettings } from './applied-settings.mjs';
 import { readArchitecture } from './architectures.mjs';
 import { loadConfig, toEnvironment } from './config.mjs';
 import { detectProject } from './detect.mjs';
@@ -198,4 +199,8 @@ export function printReport(root) {
   return count === 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = printReport(process.cwd()) ? 0 : 1;
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const isReady = printReport(process.cwd());
+  await reportSettings(process.cwd(), isReady);
+  process.exitCode = isReady ? 0 : 1;
+}

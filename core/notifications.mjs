@@ -18,7 +18,7 @@ import { tryGit } from './workpoint.mjs';
 
 /** Of the format. The workflow refuses the ones it does not know. */
 export const EVENT_VERSION = 1;
-const IMPORTANT = ['answer.waiting', 'run.completed', 'run.failed'];
+const IMPORTANT = ['harness.configured', 'answer.waiting', 'run.completed', 'run.failed'];
 export const EVENT_TYPES = ['phase.completed', 'feature.completed', 'quota.waiting', ...IMPORTANT, 'test'];
 /** Longer than the wait, or another process would send the same event. */
 const CLAIM_MS = 2 * TIMEOUT_MS;
@@ -238,22 +238,23 @@ export async function deliverPending(root, projectId) {
   return problem;
 }
 
-function keep(db, runId, projectId, event) {
+/** Inside a transaction: who calls may have more to write with it. */
+export function keep(db, runId, projectId, event) {
+  const errors = findEventErrors({ ...event, recipients: [] });
+  if (errors.length > 0) throw new Error(`evento inválido: ${errors.join(', ')}`);
   const now = Date.now();
-  transaction(db, () => {
-    db.prepare('DELETE FROM events WHERE created_at < ? OR (delivered_at IS NULL AND created_at < ?)').run(
-      now - KEPT.deliveredMs,
-      now - KEPT.pendingMs,
-    );
-    db.prepare('INSERT INTO events (id, project_id, run_id, type, body, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
-      event.id,
-      projectId,
-      runId,
-      event.type,
-      JSON.stringify(event),
-      now,
-    );
-  });
+  db.prepare('DELETE FROM events WHERE created_at < ? OR (delivered_at IS NULL AND created_at < ?)').run(
+    now - KEPT.deliveredMs,
+    now - KEPT.pendingMs,
+  );
+  db.prepare('INSERT INTO events (id, project_id, run_id, type, body, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    event.id,
+    projectId,
+    runId,
+    event.type,
+    JSON.stringify(event),
+    now,
+  );
 }
 
 /** Never throws: the phase that is going well does not depend on this. */
@@ -265,9 +266,7 @@ export async function notify(runId, type, options = {}) {
     // Without an address, it waits for one only if there is someone to receive it.
     if (!hasDestination() && listRecipients(run.root).length === 0) return;
     const event = buildEvent(db, runId, type, options);
-    const errors = findEventErrors({ ...event, recipients: [] });
-    if (errors.length > 0) throw new Error(`evento inválido: ${errors.join(', ')}`);
-    keep(db, runId, run.projectId, event);
+    transaction(db, () => keep(db, runId, run.projectId, event));
     const problem = await deliverPending(run.root, run.projectId);
     if (problem) console.log(`[ralph] aviso: notificação não entregue: ${reasonOf(problem)}. Vou tentar de novo no próximo aviso.`);
   } catch (error) {
@@ -275,15 +274,15 @@ export async function notify(runId, type, options = {}) {
   }
 }
 
+export const eventOutsideRun = (type, project, facts = {}) => ({
+  ...{ version: EVENT_VERSION, id: randomUUID(), type, createdAt: new Date().toISOString() },
+  ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null, delay: null },
+  ...compose(type, facts),
+});
+
 /** Not kept: the user is looking. Returns what `send` does. */
-export function sendTest(root, project, recipients) {
-  return send(root, {
-    ...{ version: EVENT_VERSION, id: randomUUID(), type: 'test', createdAt: new Date().toISOString() },
-    ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null, delay: null },
-    ...compose('test', {}),
-    recipients: recipients.map(toPayload),
-  });
-}
+export const sendTest = (root, project, recipients) =>
+  send(root, { ...eventOutsideRun('test', project), recipients: recipients.map(toPayload) });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [type, message, doc] = process.argv.slice(2);

@@ -83,7 +83,7 @@ describe('vik init', () => {
       assert.ok(output.search(SHARED) < output.indexOf('Endereço do webhook'), output);
       assert.equal(settings(project), `RALPH_WEBHOOK_URL=${webhook.url}\nRALPH_WEBHOOK_KEY=${KEY}\n`);
       assert.equal(modeOf(project), 0o600);
-      assert.deepEqual(webhook.received().map(({ key, body }) => [key, body.type]), [[KEY, 'test']]);
+      assert.deepEqual(webhook.received().map(({ key, body }) => [key, body.type]), [[KEY, 'test'], [KEY, 'harness.configured']]);
       assert.ok(!output.includes(KEY), output);
       assert.doesNotMatch(project.read('torvik.config.json'), /127\.0\.0\.1|chave-secreta/);
     });
