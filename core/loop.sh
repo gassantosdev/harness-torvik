@@ -1088,6 +1088,8 @@ freeze_document
 event run --arg doc "$DOC" --argjson max "$MAX_ATTEMPTS" --argjson phases "$phases" \
   '{doc: $doc, maxAttempts: $max, phases: $phases}'
 
+[[ -z $NEXT_PHASE ]] || notify run.started '' "$DOC"
+
 LAST_CHECKS_DONE=0
 for n in "${PHASES[@]}"; do
   if phase_done "$n"; then

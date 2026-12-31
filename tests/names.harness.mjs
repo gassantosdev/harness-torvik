@@ -81,7 +81,7 @@ describe('nomes nos avisos', () => {
     withProject({ ...ROADMAP, ...withName('Síndico IA'), [CONTACT]: contactDocument('# Fases: contato por formulário\n\n') }, (repository, webhook) => {
       const { code, output } = repository.roadmap(webhook.env);
       assert.equal(code, 0, output);
-      const [contact, login] = bodies(webhook);
+      const [, contact, login] = bodies(webhook);
       assert.equal(contact.feature.name, 'Contato por formulário');
       assert.equal(contact.title, 'Contato por formulário entregue (1 de 2)');
       assert.equal(login.feature.name, 'Login');
@@ -92,7 +92,7 @@ describe('nomes nos avisos', () => {
   it('falha: a fase com inicial maiúscula, e o motivo do fim com o nome de leitura', () =>
     withProject({ ...ROADMAP, [CONTACT]: contactDocument('# Fases: contato por formulário\n\n') }, (repository, webhook) => {
       repository.roadmap({ ...webhook.env, FAKE_MODE: 'red-odd', RALPH_MAX_ATTEMPTS: '1' });
-      const question = bodies(webhook)[0];
+      const question = bodies(webhook)[1];
       assert.equal(question.type, 'answer.waiting');
       assert.equal(question.phase.title, 'Tela da API');
       assert.equal(question.feature.name, 'Contato por formulário');

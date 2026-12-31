@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { openDatabase } from '../core/database.mjs';
-import { findEventErrors } from '../core/notifications.mjs';
+import { findEventErrors } from '../core/event-format.mjs';
 import { cleanAddress, maskAddress } from '../core/recipients.mjs';
 import { phases } from './loop-support.mjs';
 import { isAsking, until, withCountdown, withRun } from './menu-support.mjs';
@@ -43,13 +43,13 @@ describe('eventos', () => {
       const { code, output } = repository.loop(webhook.env);
       assert.equal(code, 0, output);
       const events = webhook.received();
-      assert.deepEqual(webhook.types(), ['phase.completed', 'run.completed']);
+      assert.deepEqual(webhook.types(), ['run.started', 'phase.completed', 'run.completed']);
       for (const { body, key } of events) {
         assert.deepEqual(findEventErrors(body), []);
         assert.equal(key, 'chave-falsa');
         assert.deepEqual(body.recipients, []);
       }
-      const [{ body: phase }, { body: end }] = events;
+      const [, { body: phase }, { body: end }] = events;
       assert.deepEqual(phase.phase, { number: 1, total: 2, title: 'Tela' });
       assert.deepEqual(phase.attempt, { number: 1, max: 3 });
       assert.equal(phase.costUsd, 0.75);
@@ -64,9 +64,9 @@ describe('eventos', () => {
     const webhook = await openWebhook();
     await withProject(roadmapOf([['alfa', '—'], ['beta', '1']]), (repository) => {
       assert.equal(repository.roadmap(webhook.env).code, 0);
-      assert.deepEqual(webhook.types(), ['feature.completed', 'feature.completed', 'run.completed']);
+      assert.deepEqual(webhook.types(), ['run.started', 'feature.completed', 'feature.completed', 'run.completed']);
       const titles = webhook.received().map(({ body }) => body.title);
-      assert.deepEqual(titles, ['Alfa entregue (1 de 2)', 'Beta entregue (2 de 2)', 'Roadmap concluído: 2 funcionalidades']);
+      assert.deepEqual(titles, ['Execução iniciada', 'Alfa entregue (1 de 2)', 'Beta entregue (2 de 2)', 'Roadmap concluído: 2 funcionalidades']);
     });
   });
 
@@ -74,8 +74,8 @@ describe('eventos', () => {
     const webhook = await openWebhook();
     await withProject(roadmapOf([['alfa', '—'], ['beta', '—']]), (repository) => {
       repository.roadmap({ ...webhook.env, FAKE_MODE: 'red-odd', RALPH_MAX_ATTEMPTS: '1' });
-      assert.deepEqual(webhook.types(), ['answer.waiting', 'feature.completed', 'run.failed']);
-      const [{ body: question }, , { body: end }] = webhook.received();
+      assert.deepEqual(webhook.types(), ['run.started', 'answer.waiting', 'feature.completed', 'run.failed']);
+      const [, { body: question }, , { body: end }] = webhook.received();
       assert.equal(question.title, 'Alfa falhou: o que fazer?');
       assert.match(question.details, /a fase 1 falhou.*\n.*Sem resposta, segue adiante/);
       assert.ok(Date.parse(question.until) > Date.parse(question.createdAt));
@@ -99,7 +99,7 @@ describe('eventos', () => {
     await withProject(phases(), (repository) => {
       const { code, output } = repository.loop({ ...webhook.env, FAKE_MODE: 'limit', FAKE_NO_QUOTA: '3' });
       assert.equal(code, 0, output);
-      assert.deepEqual(webhook.types(), ['quota.waiting', 'run.completed']);
+      assert.deepEqual(webhook.types(), ['run.started', 'quota.waiting', 'run.completed']);
     });
   });
 
@@ -109,7 +109,7 @@ describe('eventos', () => {
     await withRun(withCountdown('5m', roadmapOf([['alfa', '—'], ['beta', '—']])), env, async (repository) => {
       await until(() => isAsking(repository), 'a pergunta');
       repository.vik(['stop']);
-      assert.deepEqual(webhook.types(), ['answer.waiting']);
+      assert.deepEqual(webhook.types(), ['run.started', 'answer.waiting']);
     });
   });
 
@@ -140,18 +140,18 @@ describe('entrega', () => {
       const { code, output } = repository.loop(offline);
       assert.equal(code, 0, output);
       assert.match(output, /notificação não entregue: sem resposta do webhook ou do canal/);
-      assert.deepEqual(pending(repository), ['phase.completed', 'run.completed']);
+      assert.deepEqual(pending(repository), ['run.started', 'phase.completed', 'run.completed']);
 
       webhook.answerWith(500);
       repository.vik(['notify'], webhook.env);
-      assert.equal(pending(repository).length, 2);
+      assert.equal(pending(repository).length, 3);
 
       webhook.answerWith(200);
       inDatabase(repository, (db) => db.exec('UPDATE events SET created_at = created_at - 3600000'));
       repository.vikWith(['notify'], ['1'], webhook.env);
       repository.vikWith(['notify'], ['1'], webhook.env);
       const accepted = webhook.received().filter(({ status }) => status === 200);
-      assert.deepEqual(accepted.map(({ body }) => body.type), ['phase.completed', 'run.completed']);
+      assert.deepEqual(accepted.map(({ body }) => body.type), ['run.started', 'phase.completed', 'run.completed']);
       assert.match(accepted[0].body.details, /^Aviso atrasado, de /);
       assert.deepEqual(pending(repository), []);
     });

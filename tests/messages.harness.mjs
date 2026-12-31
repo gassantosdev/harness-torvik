@@ -6,8 +6,8 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { openDatabase } from '../core/database.mjs';
+import { EVENT_TYPES, findEventErrors } from '../core/event-format.mjs';
 import { compose, dateOf, lateNotice, shortReason, timeOf } from '../core/messages.mjs';
-import { EVENT_TYPES, findEventErrors } from '../core/notifications.mjs';
 import { phases } from './loop-support.mjs';
 import { roadmapOf } from './roadmap-support.mjs';
 import { createRepository } from './support.mjs';
@@ -184,7 +184,8 @@ async function withProject(files, check) {
     repository.remove();
   }
 }
-const received = (webhook) => webhook.received().map(({ body }) => body);
+/** The start has its own tests, in run-start.harness.mjs. */
+const received = (webhook) => webhook.received().map(({ body }) => body).filter(({ type }) => type !== 'run.started');
 const lineOf = ({ lines }, wanted) => lines.find(({ label }) => label === wanted)?.value;
 const labels = ({ lines }) => lines.map(({ label }) => label);
 const DOC = '.harness/phases.md';

@@ -13,6 +13,8 @@ export const clean = (text, limit = MAX_TEXT) => {
   const short = String(text ?? '').replace(SECRET, '[oculto]').replace(/[ \t]+/g, ' ').trim();
   return short.length > limit ? `${short.slice(0, limit - 1)}…` : short;
 };
+/** The channel would notify whoever has that name. The invisible character keeps the text as it was written. */
+export const withoutMentions = (text) => text.replaceAll('@', '@\u2060');
 const cleanReason = (text) => clean(clean(text, Infinity).replace(/\s+/g, ' '), MAX_REASON);
 
 export const timeOf = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -52,8 +54,11 @@ const SETTINGS = [
   ['channels', '🔔', 'Avisos'],
 ];
 
-/** Every line there is, in order: symbol, name and value. */
+/** Every line there is, in order: symbol, name, value and, in a few, the items below it. */
 const LINES = [
+  ['runs', '📋', 'Funcionalidades', ({ starting }) => starting?.runs.count, ({ starting }) => starting.runs.items],
+  ['out', '⏸️', 'Ficam de fora', ({ starting }) => starting?.out.count || '', ({ starting }) => starting.out.items],
+  ['document', '📋', 'Funcionalidade', ({ feature }) => feature && withoutMentions(feature.name)],
   ['feature', '📋', 'Funcionalidade', ({ feature }) => feature && placed(feature, feature.name)],
   ['phase', '🧩', 'Fase', ({ phase }) => phase && placed(phase, phase.title)],
   ['phases', '🧩', 'Fases', ({ phases }) => phases && counted(phases)],
@@ -93,6 +98,13 @@ const WAITING_APPROVAL = {
 
 /** Title and details are what the workflow without the lines reads. Without its own, the details repeat the lines. */
 const TEMPLATES = {
+  'run.started': {
+    symbol: '🚀',
+    status: () => 'Execução iniciada',
+    lines: ['runs', 'out', 'document'],
+    action: () => 'Acompanhe com `vik watch`.',
+    title: () => 'Execução iniciada',
+  },
   'phase.completed': {
     symbol: '✅',
     status: () => 'Fase concluída',
@@ -149,14 +161,18 @@ const TEMPLATES = {
   },
 };
 
-/** `lines` is [{ symbol, label, value }]; a line of plain text has neither symbol nor label. */
+/** `lines` is [{ symbol, label, value, items? }]; a line of plain text has neither symbol nor label. */
 export function compose(type, given) {
   const facts = { costUsd: 0, durationMs: 0, ...given };
   const template = facts.kind === 'approval' ? WAITING_APPROVAL : TEMPLATES[type];
   const lines = LINES.filter(([key]) => template.lines.includes(key))
-    .map(([, symbol, label, read]) => ({ symbol, label, value: clean(read(facts)) }))
-    .filter(({ value }) => value !== '');
-  const details = template.details?.(facts) ?? lines.map(({ label, value }) => `${label}: ${value}`).join('\n');
+    .map(([, symbol, label, read, readItems]) => ({ symbol, label, value: clean(read(facts)), readItems }))
+    .filter(({ value }) => value !== '')
+    .map(({ readItems, ...line }) => {
+      const items = readItems?.(facts) ?? [];
+      return items.length > 0 ? { ...line, items } : line;
+    });
+  const details = template.details?.(facts) ?? lines.flatMap(({ label, value, items = [] }) => [`${label}: ${value}`, ...items]).join('\n');
   return {
     title: clean(template.title(facts)),
     details: clean(details),
