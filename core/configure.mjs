@@ -1,31 +1,42 @@
-// `vik config`: shows the answers and changes one at a time.
+// `vik config`: shows the answers and changes one at a time. The webhook is not
+// in torvik.config.json: it belongs to the machine.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { askQuestion, QUESTIONS, showValue } from './config-questions.mjs';
 import { CONFIG_FILE, loadConfig } from './config.mjs';
 import { detectProject } from './detect.mjs';
 import { Cancelled, openTerminal } from './terminal.mjs';
+import { askWebhook, describeWebhook } from './webhook-settings.mjs';
+
+const WEBHOOK = { name: 'Webhook dos avisos' };
+const OPTIONS = [...QUESTIONS, WEBHOOK];
 
 async function main() {
   // Only a valid file can be changed here.
   loadConfig();
-  const { ask } = openTerminal();
+  const terminal = openTerminal();
   const detected = detectProject(process.cwd());
   for (;;) {
     // The file as the user wrote it, without the defaults.
     const config = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
     console.log('');
-    QUESTIONS.forEach((question, index) =>
-      console.log(`${String(index + 1).padStart(3)}) ${question.name.padEnd(24)} ${showValue(question, config)}`),
+    const describe = (option) => (option === WEBHOOK ? describeWebhook() : showValue(option, config));
+    OPTIONS.forEach((option, index) =>
+      console.log(`${String(index + 1).padStart(3)}) ${option.name.padEnd(24)} ${describe(option)}`),
     );
-    const answer = await ask(
+    const answer = await terminal.ask(
       '\nNúmero do que alterar (vazio termina)',
       '',
-      (text) => text === '' || (/^\d+$/.test(text) && QUESTIONS[text - 1] !== undefined) || `Responda de 1 a ${QUESTIONS.length}.`,
+      (text) => text === '' || (/^\d+$/.test(text) && OPTIONS[text - 1] !== undefined) || `Responda de 1 a ${OPTIONS.length}.`,
     );
     if (answer === '') return;
-    const question = QUESTIONS[answer - 1];
-    const changed = await askQuestion(ask, question, config, detected);
+    const question = OPTIONS[answer - 1];
+    if (question === WEBHOOK) {
+      await askWebhook(terminal);
+      console.log(`Gravado. ${WEBHOOK.name}: ${describeWebhook()}`);
+      continue;
+    }
+    const changed = await askQuestion(terminal.ask, question, config, detected);
     writeFileSync(CONFIG_FILE, `${JSON.stringify(changed, null, 2)}\n`);
     console.log(`Gravado. ${question.name}: ${showValue(question, changed)}`);
   }

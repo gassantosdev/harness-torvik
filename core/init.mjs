@@ -14,6 +14,7 @@ import { detectProject, suggestSkills } from './detect.mjs';
 import { printReport } from './doctor.mjs';
 import { register } from './notify.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
+import { askWebhook } from './webhook-settings.mjs';
 
 const BASE_DIR = path.resolve(import.meta.dirname, '../presets/base');
 const GITIGNORE = ['node_modules/', 'dist/', '.next/', 'coverage/', '*.tsbuildinfo', 'next-env.d.ts', '.env', '.env.*', '!.env.example', '*.log', ''].join('\n');
@@ -92,9 +93,12 @@ function commitBase(config, files) {
 }
 
 /** After everything is written: giving up here undoes nothing. */
-async function offerNotifications(ask) {
+async function offerNotifications(terminal) {
   try {
-    if (isYes(await ask('Receber avisos por Discord, Telegram ou WhatsApp? (s/n)', 'n', isYesNo))) await register(ask, root);
+    if (isYes(await terminal.ask('Receber avisos por Discord, Telegram ou WhatsApp? (s/n)', 'n', isYesNo))) {
+      await askWebhook(terminal);
+      await register(terminal.ask, root);
+    }
   } catch (error) {
     if (!(error instanceof Cancelled)) throw error;
   }
@@ -130,7 +134,7 @@ async function main() {
   const skills = suggestSkills(config.preset, detected.skills);
   if (skills.length > 0)
     console.log(`Skills suas que combinam com o projeto: ${skills.join(', ')}.\nPara o agente usar, copie de ~/.claude/skills para .claude/skills.\n`);
-  await offerNotifications(terminal.ask);
+  await offerNotifications(terminal);
   printReport(root);
   console.log('\nPróximo passo:');
   if (detected.isEmpty) console.log('  Confira o fases-base.md e aprove com "**Status:** aprovada" no topo.');

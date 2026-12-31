@@ -9,14 +9,16 @@ import { fileURLToPath } from 'node:url';
 import { money } from './costs.mjs';
 import { database, transaction } from './database.mjs';
 import { listRecipients } from './recipients.mjs';
-import { hasDestination, isDisabled, send } from './webhook.mjs';
+import { hasDestination, isDisabled, send, TIMEOUT_MS } from './webhook.mjs';
+import { reasonOf } from './webhook-response.mjs';
 
 /** Of the format. The workflow refuses the ones it does not know. */
 export const EVENT_VERSION = 1;
 const IMPORTANT = ['answer.waiting', 'run.completed', 'run.failed'];
 export const EVENT_TYPES = ['phase.completed', 'feature.completed', 'quota.waiting', ...IMPORTANT, 'test'];
 const MAX_TEXT = 400;
-const CLAIM_MS = 15_000;
+/** Longer than the wait, or another process would send the same event. */
+const CLAIM_MS = 2 * TIMEOUT_MS;
 const LATE_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 /** Old news help nobody; what was delivered only serves to find a problem. */
@@ -159,13 +161,31 @@ function claim(db, id) {
   ).changes === 1;
 }
 
-const settle = (db, id, error) =>
-  transaction(db, () =>
-    db.prepare('UPDATE events SET claimed_until = 0, delivered_at = ?, error = ? WHERE id = ?').run(error ? null : Date.now(), error, id),
-  );
+/** Delivered only when nobody is missing. `recipients` and `causes` are in the same order. */
+function settle(db, id, recipients, { failure, causes }) {
+  const error = failure ?? causes.find(Boolean) ?? null;
+  const now = Date.now();
+  transaction(db, () => {
+    // Either of them may have been removed during the wait.
+    const save = db.prepare(
+      `INSERT INTO deliveries (event_id, recipient_id, delivered_at, error)
+       SELECT events.id, recipients.id, ?, ? FROM events, recipients WHERE events.id = ? AND recipients.id = ?
+       ON CONFLICT (event_id, recipient_id) DO UPDATE SET delivered_at = excluded.delivered_at, error = excluded.error`,
+    );
+    recipients.forEach((recipient, index) => save.run(causes[index] ? null : now, causes[index], id, recipient.id));
+    db.prepare('UPDATE events SET claimed_until = 0, delivered_at = ?, error = ? WHERE id = ?').run(error ? null : now, error, id);
+  });
+  return error;
+}
+
+const readAccepted = (db, id) =>
+  new Set(db.prepare('SELECT recipient_id AS id FROM deliveries WHERE event_id = ? AND delivered_at IS NOT NULL').all(id).map((row) => row.id));
 
 const readPending = (db, projectId) =>
   db.prepare('SELECT id, type, body, created_at AS createdAt FROM events WHERE project_id = ? AND delivered_at IS NULL ORDER BY created_at').all(projectId);
+
+const NOTHING_TO_SEND = { failure: null, causes: [] };
+const OFFLINE = ['no-response', 'command-failed'];
 
 function markLate(event, createdAt) {
   if (Date.now() - createdAt < LATE_MS) return event;
@@ -173,22 +193,22 @@ function markLate(event, createdAt) {
   return { ...event, details: clean(`Aviso atrasado, de ${when}.\n${event.details}`) };
 }
 
-/** Sends what is waiting, oldest first. Returns the last problem, or null. */
+/** Sends what is waiting, oldest first. Returns the cause of the last problem, or null. */
 export async function deliverPending(root, projectId) {
-  if (isDisabled() || !hasDestination(root)) return null;
+  if (isDisabled() || !hasDestination()) return null;
   const db = database();
   const recipients = listRecipients(root);
   let problem = null;
   for (const { id, type, body, createdAt } of readPending(db, projectId)) {
     if (!claim(db, id)) continue;
-    const chosen = recipients.filter((recipient) => wants(recipient, type));
+    const accepted = readAccepted(db, id);
+    const missing = recipients.filter((recipient) => wants(recipient, type) && !accepted.has(recipient.id));
     // Without anybody registered, the workflow may still have its own list.
-    const isWanted = recipients.length === 0 || chosen.length > 0;
-    const failure = isWanted ? await send(root, { ...markLate(JSON.parse(body), createdAt), recipients: chosen.map(toPayload) }) : null;
-    settle(db, id, failure?.message ?? null);
-    problem = failure?.message ?? problem;
+    const isWanted = recipients.length === 0 || missing.length > 0;
+    const result = isWanted ? await send(root, { ...markLate(JSON.parse(body), createdAt), recipients: missing.map(toPayload) }) : NOTHING_TO_SEND;
+    problem = settle(db, id, missing, result) ?? problem;
     // The others would wait for the same silence.
-    if (failure?.isOffline) break;
+    if (OFFLINE.includes(result.failure)) break;
   }
   return problem;
 }
@@ -217,27 +237,26 @@ export async function notify(runId, type, options = {}) {
   try {
     const db = database();
     const { run } = readContext(db, runId, null);
-    // With no address there will be no one to send it to later.
-    if (!hasDestination(run.root)) return;
+    // Without an address, it waits for one only if there is someone to receive it.
+    if (!hasDestination() && listRecipients(run.root).length === 0) return;
     const event = buildEvent(db, runId, type, options);
     const errors = findEventErrors({ ...event, recipients: [] });
     if (errors.length > 0) throw new Error(`evento inválido: ${errors.join(', ')}`);
     keep(db, runId, run.projectId, event);
     const problem = await deliverPending(run.root, run.projectId);
-    if (problem) console.log(`[ralph] aviso: notificação não entregue: ${problem}. Vou tentar de novo no próximo aviso.`);
+    if (problem) console.log(`[ralph] aviso: notificação não entregue: ${reasonOf(problem)}. Vou tentar de novo no próximo aviso.`);
   } catch (error) {
     console.log(`[ralph] aviso: a notificação falhou: ${error.message}`);
   }
 }
 
-/** Only to one recipient, and not kept: the user is looking. Null when it was accepted. */
-export async function sendTest(root, project, recipient) {
-  const event = {
+/** Not kept: the user is looking. Returns what `send` does. */
+export function sendTest(root, project, recipients) {
+  return send(root, {
     ...{ version: EVENT_VERSION, id: randomUUID(), type: 'test', createdAt: new Date().toISOString() },
     ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null },
-    ...{ title: 'Mensagem de teste', details: 'Os avisos do Torvik vão chegar aqui.', recipients: [toPayload(recipient)] },
-  };
-  return (await send(root, event))?.message ?? null;
+    ...{ title: 'Mensagem de teste', details: 'Os avisos do Torvik vão chegar aqui.', recipients: recipients.map(toPayload) },
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

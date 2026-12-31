@@ -78,7 +78,7 @@ Regras de leitura:
 
 ## Perguntas do init
 
-`vik init` faz as do modo rápido: tipo do projeto, arquitetura, dados pessoais, checagens, preparação (se houver Docker Compose) e roadmap. `vik init --full` faz todas, e `vik config` altera uma por vez. O init termina oferecendo os avisos, que o `vik notify` altera depois.
+`vik init` faz as do modo rápido: tipo do projeto, arquitetura, dados pessoais, checagens, preparação (se houver Docker Compose) e roadmap. `vik init --full` faz todas, e `vik config` altera uma por vez. O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `vik config` altera depois, e os destinatários, que ficam com o `vik notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`.
 
 | Tema | Perguntas |
 |---|---|
@@ -91,14 +91,15 @@ Regras de leitura:
 | Ambiente | O que subir antes? Quais variáveis apontam para produção? |
 | Proteção | Quais pastas e comandos são proibidos? |
 | Dados | Há dados pessoais? |
-| Notificação | Qual plataforma, qual destinatário e quais eventos? |
+| Notificação | Quais plataformas, quais destinatários e quais eventos? |
 
 | Plataforma | O init pede | Fica no n8n |
 |---|---|---|
 | Discord | ID do canal | Token do bot |
-| Telegram | ID do chat, depois de a pessoa iniciar a conversa com o bot | Token do bot |
-| WhatsApp (Evolution) | Número com DDI e DDD | Chave da API e instância |
-| WhatsApp (Meta) | Número com DDI e DDD | Token e modelo de mensagem aprovado, exigido fora da janela de 24 h |
+| Telegram | Um ou mais IDs de chat, depois de a pessoa iniciar a conversa com o bot, ou de grupo | Token do bot |
+| WhatsApp | Um ou mais números com DDI e DDD | A escolha do serviço que entrega (Evolution ou API da Meta) e as credenciais dele |
+
+Um projeto pode usar mais de uma plataforma. No Telegram e no WhatsApp, separe os destinatários por vírgula.
 
 ## Banco
 
@@ -115,5 +116,6 @@ Regras de leitura:
 | `attempts` | Número, motivo da reprovação, orientação do usuário, referência do código incompleto e etapa em que continua |
 | `steps` | Implementação, checagens e revisão: resultado, custo, duração e sessão |
 | `events` | Avisos enviados e pendentes |
+| `deliveries` | Resultado de cada aviso por destinatário: entregue, ou a causa da falha |
 
 Não guarda: código, conversa completa do agente, segredos nem conteúdo do `.env`.

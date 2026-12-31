@@ -60,14 +60,13 @@ describe('painel', () => {
     }));
 
   it('avisa quando não há para onde notificar', () =>
-    withRepository({ ...phases(), '.gitignore': '.env.local\n' }, (repository) => {
-      const warning = /sem notificação: defina RALPH_WEBHOOK_URL/;
+    withRepository(phases(), (repository) => {
+      const warning = /sem notificação: configure o webhook com `vik config`/;
       const env = { RALPH_NOTIFY_CMD: undefined };
       assert.match(repository.loop(env).output, warning);
-      repository.write('.env.local', 'RALPH_WEBHOOK_URL=http://127.0.0.1:9\n');
       repository.git('switch', '-q', 'main');
       repository.write('.harness/phases.md', '## Fase 1: outra\n');
-      assert.doesNotMatch(repository.loop(env).output, warning);
+      assert.doesNotMatch(repository.loop({ ...env, RALPH_WEBHOOK_URL: 'http://127.0.0.1:9' }).output, warning);
       assert.doesNotMatch(repository.loop().output, warning);
     }));
 

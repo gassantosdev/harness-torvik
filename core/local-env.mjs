@@ -13,7 +13,7 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 /** Files the tools load by themselves on a development machine. */
 export const isEnvFile = (name) => /^\.env(\.|$)/.test(name) && !/example|sample|production/.test(name);
 
-function isLocalUrl(value) {
+export function isLocalUrl(value) {
   try {
     const url = new URL(value);
     // Postgres lets `?host=` replace the host of the address.

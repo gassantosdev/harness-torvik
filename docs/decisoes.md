@@ -83,7 +83,13 @@ A primeira versão usa roadmap e documentos de fases. O init pergunta onde ficam
 
 ## D8. Canais escolhidos no init
 
-Discord, Telegram e WhatsApp (Evolution e Meta). O desenvolvedor escolhe a plataforma e informa o destinatário. O evento leva o destinatário, e o n8n entrega.
+Alterado em 31/12/2026: são três canais, Discord, Telegram e WhatsApp, e um projeto pode usar mais de um. O evento leva os destinatários, e o n8n entrega.
+
+- **WhatsApp é um canal só.** Quem escolhe entre a Evolution e a API oficial da Meta é o n8n, em um campo do workflow. O Torvik não pergunta, não guarda e não mostra o provedor.
+- **WhatsApp e Telegram aceitam uma lista** separada por vírgula. No Discord, cada cadastro recebe um canal do servidor. Com um item inválido, nada é gravado, e a tela diz só a posição dele.
+- **Todos os avisos ou só os importantes:** a escolha é feita uma vez por canal cadastrado.
+- **O teste vai a todos os cadastrados** e mostra o resultado de cada um. Só quem foi recusado, ou não recebeu, é corrigido e testado de novo.
+- **Cadastros antigos:** o mesmo número nas duas APIs virou um só. Se as escolhas eram diferentes, ficou "todos os avisos". O aviso aceito por um dos dois conta como entregue.
 
 O destinatário fica no banco, não no arquivo versionado, porque telefone é dado pessoal. Tokens e chaves ficam nas credenciais do n8n.
 
@@ -191,12 +197,54 @@ Decidido em 30/12/2026, na etapa 5.
 Decidido em 30/12/2026, na etapa 6.
 
 - **Um aviso por situação:** fase entregue, funcionalidade entregue, espera pela cota, espera pela sua resposta e fim da execução. A última fase não gera dois avisos, e parar com `vik stop` não gera nenhum.
-- **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow ignora versão que não conhece e ID que já recebeu.
-- **Entrega:** o evento fica no banco até o webhook aceitar. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
+- **O evento** é montado a partir do banco, com texto curto e sem segredo. Leva versão e ID: o workflow recusa versão que não conhece, mas não descarta ID repetido, porque o reenvio usa o mesmo (D20).
+- **Entrega** (alterado em 31/12/2026): o evento fica no banco até cada destinatário ser aceito, como descrito em D20. Sem endereço configurado, ele só é guardado se o projeto tem destinatário. A nova tentativa acontece no aviso seguinte ou no `vik notify`. Se passou do horário, o texto diz. Depois de 3 dias, é descartado; os entregues saem em 30 dias.
 - **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
-- **Endereço e chave do webhook:** `~/.config/torvik/.env` vale para a máquina toda; o `.env.local` do projeto vence. O init não pede a chave, para ela não passar pela tela.
+- **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `vik init` pede os dois a quem quer avisos, e o `vik config` altera. A digitação da chave é oculta.
 - **Workflow:** arquivo novo no repositório `n8n`, no caminho `torvik-events`. O antigo continua para os projetos que ainda não trocaram e só entende fase entregue e fim.
 - **Meta:** o texto livre só chega dentro da janela de 24 h. Fora dela, é preciso um modelo aprovado.
+
+## D20. Resposta do webhook
+
+Decidido em 31/12/2026. É o contrato entre o Torvik e o workflow do n8n.
+
+O workflow responde 200 depois de tentar todos os envios, mesmo que todos falhem:
+
+```json
+{
+  "results": [
+    { "index": 0, "status": "accepted" },
+    { "index": 1, "status": "refused", "cause": "channel-disconnected" }
+  ]
+}
+```
+
+- **`index`** é a posição em `recipients`, no evento recebido, a partir de 0. A ordem dos resultados não importa. A resposta não leva telefone, ID de chat nem texto de credencial.
+- **`accepted`** quer dizer que o canal recebeu o pedido, não que a pessoa leu.
+- O evento continua na versão 1.
+
+| Causa | Código | Quem informa |
+|---|---|---|
+| Chave recusada | `key-refused` | Torvik, pelo HTTP 401 ou 403 |
+| Workflow não encontrado | `workflow-not-found` | Torvik, pelo HTTP 404 |
+| Canal desconectado | `channel-disconnected` | n8n |
+| Credencial do canal recusada | `channel-credential-refused` | n8n |
+| Destinatário inválido | `invalid-recipient` | n8n |
+| Sem resposta | `no-response` | n8n, se foi o canal; Torvik, se foi o n8n |
+| Erro desconhecido | `unknown-error` | os dois |
+
+Como o Torvik lê:
+
+- **200 vazio ou JSON sem `results`:** aceito, sem confirmação do canal.
+- **200 que não é JSON, ou `results` que não é uma lista:** erro desconhecido para todos. O conteúdo recebido não é mostrado nem guardado.
+- **Resultado que falta, repetido ou com código que ele não conhece:** erro desconhecido só para aquele destinatário. Os dois primeiros códigos da tabela não valem dentro da resposta.
+- **Outro status HTTP:** erro desconhecido para todos.
+
+Reenvio e espera:
+
+- **O reenvio usa o mesmo `id`** e leva só quem falhou. O workflow não pode descartar um aviso só porque o `id` se repetiu.
+- **O Torvik espera 30 segundos.** Depois disso, conta como sem resposta e repete para todos: o workflow precisa responder antes. O evento fica reservado por 60 segundos, para dois processos não enviarem o mesmo.
+- **`RALPH_NOTIFY_CMD`** continua com 5 segundos e não informa resultado por canal.
 
 ## Para o futuro
 
@@ -207,5 +255,5 @@ Decidido em 30/12/2026, na etapa 6.
 
 ## Aprovações
 
-Aprovado: decisões D1 a D19, configuração e tabelas.
+Aprovado: decisões D1 a D20, configuração e tabelas.
 Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 5 também. Da 6, falta conferir cada canal com credencial real.

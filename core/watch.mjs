@@ -22,7 +22,7 @@ const ROOT = process.cwd();
 const once = process.argv.includes('--once');
 const isLive = !once && process.stdout.isTTY;
 const hasKeys = isLive && process.stdin.isTTY;
-const warning = notificationWarning(ROOT);
+const warning = notificationWarning();
 const menu = new PanelMenu();
 
 let screen = null;
