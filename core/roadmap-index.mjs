@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { isApproved, originalOf, slugOf } from './document.mjs';
+import { isApproved, originalOf, slugOf, titleOf } from './document.mjs';
 
 /** Phases committed by the loop, written by loop.sh. */
 const LEDGER = '.ralph/phases.tsv';
@@ -79,6 +79,7 @@ export function loadRoadmap(roadmap) {
         `a linha ${row.number} chama "${row.name}", mas o documento é ${path.basename(row.doc)}. Use o nome no arquivo: fases-${row.name}.md.`,
       );
     }
+    row.title = titleOf(row.doc);
     row.phases = phasesOf(readFileSync(row.doc, 'utf8'));
     if (row.phases.length === 0)
       throw new Error(`o documento não tem fases: ${row.doc}`);
@@ -150,13 +151,14 @@ function describeState(row, info, isFailed) {
 
 export function statusTable(roadmap, rows, base, { failed = [], blocked = [] } = {}) {
   const lines = [`Roadmap ${roadmap}`];
+  const width = Math.max(28, ...rows.map(({ title }) => title.length));
   for (const row of rows) {
     const info = inspect(row, base);
     const state = blocked.includes(row.name)
       ? `bloqueada (depende de ${row.deps.join(', ')})`
       : describeState(row, info, failed.includes(row.name));
     lines.push(
-      `  ${String(row.number).padStart(2)}  ${row.name.padEnd(28)} ${state}`,
+      `  ${String(row.number).padStart(2)}  ${row.title.padEnd(width)} ${state}`,
     );
   }
   return lines.join('\n');

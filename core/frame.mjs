@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { costTable, money } from './costs.mjs';
 import { isRoadmap } from './document.mjs';
-import { percentOf, readIfExists, streamOf } from './progress.mjs';
+import { attemptLimit, percentOf, readIfExists, streamOf } from './progress.mjs';
 
 const VERSION = '1.0.0';
 const AUTHOR = 'Gleydson Santos';
@@ -92,15 +92,15 @@ function progressBar(progress) {
   return `${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)} ${percent}%`;
 }
 
-const questionText = ({ kind, name, doc }) =>
+const questionText = ({ kind, title, doc }) =>
   kind === 'approval'
-    ? `❓ ${name} não está aprovada. Escreva "**Status:** aprovada" no topo de ${doc}.`
-    : `❓ ${name} falhou. O que fazer?`;
+    ? `❓ ${title} não está aprovada. Escreva "**Status:** aprovada" no topo de ${doc}.`
+    : `❓ ${title} falhou. O que fazer?`;
 
 /** Every feature that failed, each one with its reason. */
 const failureLines = (failures) =>
-  failures.flatMap(({ name, reason, rejection }, index) => [
-    `${String(index + 1).padStart(2)}  ${name}: ${reason ?? 'falhou.'}`,
+  failures.flatMap(({ title, reason, rejection }, index) => [
+    `${String(index + 1).padStart(2)}  ${title}: ${reason ?? 'falhou.'}`,
     ...(rejection && rejection !== reason ? [`    ${rejection.split('\n')[0]}`] : []),
   ]);
 
@@ -159,11 +159,11 @@ function header(execution, progress, tasks) {
 }
 
 function featureLines({ features }) {
-  const nameWidth = Math.max(...features.map(({ name }) => name.length), 20);
+  const nameWidth = Math.max(...features.map(({ title }) => title.length), 20);
   return features.map((feature, index) =>
     [
       FEATURE_MARKS[feature.status],
-      `${String(index + 1).padStart(2)}  ${feature.name.padEnd(nameWidth)}`,
+      `${String(index + 1).padStart(2)}  ${feature.title.padEnd(nameWidth)}`,
       `${feature.done}/${feature.total} tarefas`.padStart(13),
       (feature.ms === null ? '-' : duration(feature.ms)).padStart(11),
       (feature.usd === null ? '-' : money(feature.usd)).padStart(11),
@@ -171,9 +171,8 @@ function featureLines({ features }) {
   );
 }
 
-/** Tried again from the menu, the count goes on: 4/6. */
 const attemptsText = (attempt, limit) =>
-  attempt ? `${attempt.number}/${Math.ceil(attempt.number / limit) * limit}` : `-/${limit}`;
+  attempt ? `${attempt.number}/${attemptLimit(attempt.number, limit)}` : `-/${limit}`;
 
 function loopLines(execution, progress, tasks) {
   const { features, current, phases, phase, attempt } = progress;
@@ -181,7 +180,7 @@ function loopLines(execution, progress, tasks) {
   const task =
     ['running', 'pending'].map((wanted) => inPhase.find(({ status }) => status === wanted)).find(Boolean) ?? inPhase.at(-1);
   return [
-    `📦 Funcionalidade   ${features.indexOf(current) + 1}/${features.length} · ${current.name}`,
+    `📦 Funcionalidade   ${features.indexOf(current) + 1}/${features.length} · ${current.title}`,
     `🧩 Fase             ${phases.indexOf(phase) + 1}/${phases.length} · ${phase?.title ?? '-'}`,
     `📋 Tarefa           ${task ? `${tasks.indexOf(task) + 1}/${tasks.length} · ${task.title}` : '-'}`,
     `🎯 Tentativa        ${attemptsText(attempt, execution.maxAttempts)}`,

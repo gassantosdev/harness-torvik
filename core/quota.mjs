@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadConfig, toMs } from './config.mjs';
+import { dateOf, timeOf } from './messages.mjs';
 import { notify } from './notifications.mjs';
 import { setWaiting } from './runs.mjs';
 
@@ -52,10 +53,6 @@ export function readSession(text) {
     hasAnswer: Boolean(result) && !result.is_error,
   };
 }
-
-const timeOf = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const dateOf = (ms) =>
-  `${new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${timeOf(ms)}`;
 
 /** By the clock: a suspended computer does not make the wait longer. */
 async function waitUntil(target) {

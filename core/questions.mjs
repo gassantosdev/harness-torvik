@@ -23,7 +23,7 @@ function open(runId, { doc, kind, notice, countdownMs }) {
 export const openQuestion = (runId) =>
   database()
     .prepare(
-      `SELECT questions.id, questions.kind, questions.notice, questions.deadline, features.name, features.doc
+      `SELECT questions.id, questions.kind, questions.notice, questions.deadline, features.doc
        FROM questions JOIN features ON features.id = questions.feature_id
        WHERE questions.run_id = ? AND questions.answered_at IS NULL ORDER BY questions.id DESC LIMIT 1`,
     )

@@ -18,6 +18,9 @@ const INVALID = [
   ['null no lugar de objeto', { git: null }, 'git: esperado objeto, veio null'],
   ['campo desconhecido', { git: { bse: 'main' } }, 'git.bse: campo desconhecido'],
   ['nome herdado de objeto', { limits: { constructor: 1 } }, 'limits.constructor: campo desconhecido'],
+  ['nome vazio', { name: '' }, 'name: informe um texto de uma linha'],
+  ['nome só com espaços', { name: '  ' }, 'name: informe um texto de uma linha'],
+  ['nome com mais de uma linha', { name: 'Síndico\nIA' }, 'name: informe um texto de uma linha'],
   ['preset desconhecido', { preset: 'django' }, 'preset: use nestjs ou nextjs'],
   ['arquitetura desconhecida', { architecture: 'mvc' }, 'architecture: use um nome da lista'],
   ['arquitetura fora do projeto', { architecture: '../a.md' }, 'architecture: use um nome da lista'],
@@ -81,6 +84,10 @@ describe('torvik.config.json', () => {
         onQuota: config.onQuota,
       },
     );
+  });
+  it('o nome do projeto é opcional', () => {
+    assert.equal(parse({ name: 'Síndico IA' }).name, 'Síndico IA');
+    assert.equal(parse({}).name, undefined);
   });
   it('completa um grupo parcial sem perder os outros valores', () =>
     assert.deepEqual(parse({ limits: { attempts: 5 } }).limits, {

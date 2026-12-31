@@ -5,13 +5,14 @@ import path from 'node:path';
 
 import { loadConfig } from './config.mjs';
 import { database, transaction } from './database.mjs';
+import { projectNameOf } from './names.mjs';
 import { lastActivity } from './progress.mjs';
 
 /** The words of loop.sh, which may come after the name of the feature. */
 export const STOPPED_BY_USER = 'parado pelo usuário.';
 
 const RUN_COLUMNS = `SELECT runs.id, runs.pid, runs.pid_start, runs.document, runs.started_at, runs.ended_at,
-    runs.status, runs.message, runs.max_attempts, runs.waiting_until, runs.project_id, projects.root
+    runs.status, runs.message, runs.max_attempts, runs.waiting_until, runs.project_id, projects.root, projects.name AS project
   FROM runs JOIN projects ON projects.id = runs.project_id`;
 
 /** When the process started, or null if it ended. */
@@ -35,6 +36,7 @@ export function startOf(pid) {
 const describe = (row) => ({
   id: row.id,
   root: row.root,
+  project: row.project,
   pid: row.pid,
   document: row.document,
   projectId: row.project_id,
@@ -104,19 +106,21 @@ const usesProjectId = (root, projectId) => {
 };
 
 /** The ID follows the project when its folder moves, but two folders can't share it. */
-export function saveProject(db, projectId, root) {
+export function saveProject(db, config, root) {
+  const { projectId } = config;
   const known = db.prepare('SELECT root FROM projects WHERE id = ?').get(projectId);
   if (known && known.root !== root && usesProjectId(known.root, projectId))
     throw new Error(`O projectId "${projectId}" já é usado em ${known.root}. Troque o deste projeto no torvik.config.json.`);
   db.prepare(
     `INSERT INTO projects (id, name, root) VALUES (?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET name = excluded.name, root = excluded.root`,
-  ).run(projectId, path.basename(root), root);
+  ).run(projectId, projectNameOf(config, root), root);
 }
 
 /** Registers the execution, or refuses it. One left by a dead process is closed. */
 export function claimRun(root, document, pid) {
-  const { projectId } = loadConfig(root);
+  const config = loadConfig(root);
+  const { projectId } = config;
   const db = database();
   return transaction(db, () => {
     const open = db
@@ -128,7 +132,7 @@ export function claimRun(root, document, pid) {
     // Not now: it may have died days ago.
     for (const { id } of open) close(db, id, 'interrupted', 'A execução foi interrompida.', lastActivity(db, id));
 
-    saveProject(db, projectId, root);
+    saveProject(db, config, root);
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO runs (project_id, document, pid, pid_start, status, started_at)

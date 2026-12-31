@@ -57,7 +57,7 @@ function footer() {
     if (warning) lines.push(`🔕 ${warning}`);
     if (progress?.question) lines.push(...menu.questionLines(progress.question, widthOf()));
     else if (hasKeys) lines.push(keysText());
-  } else if (canRetry()) lines.push('', ...menu.endLines(failedNames(), widthOf()));
+  } else if (canRetry()) lines.push('', ...menu.endLines(progress.failures, widthOf()));
   if (notice) lines.push(notice);
   return lines;
 }

@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { database } from './database.mjs';
-import { isRoadmap, originalOf } from './document.mjs';
+import { isRoadmap, originalOf, titleOf } from './document.mjs';
+import { capitalize } from './names.mjs';
 import { openQuestion } from './questions.mjs';
 
 const PAUSE_FILE = '.ralph/pause';
@@ -26,7 +27,7 @@ function readFeatures(db, { projectId, root, document }, now) {
   const rows = isRoadmap(path.join(root, document))
     ? db.prepare(`${FEATURES} AND features.position IS NOT NULL ORDER BY features.position`).all(parameters)
     : db.prepare(`${FEATURES} AND features.doc = :doc`).all({ ...parameters, doc: path.normalize(originalOf(document)) });
-  return rows;
+  return rows.map((row) => ({ ...row, title: titleOf(row.doc, root) }));
 }
 
 const readPhases = (db, featureId) =>
@@ -35,6 +36,7 @@ const readPhases = (db, featureId) =>
     .all(featureId)
     .map((phase) => ({
       ...phase,
+      title: capitalize(phase.title),
       tasks: db.prepare('SELECT code, title, status FROM tasks WHERE phase_id = ? ORDER BY id').all(phase.id),
     }));
 
@@ -51,12 +53,16 @@ const readAttempts = (db, featureId) =>
 const readFailures = (db, features) =>
   features
     .filter(({ status }) => status === 'failed')
-    .map(({ id, name, doc, reason }) => ({
+    .map(({ id, name, title, doc, reason }) => ({
       name,
+      title,
       doc,
       reason,
       rejection: readAttempts(db, id).findLast(({ status }) => status !== 'running' && status !== 'approved')?.reason ?? null,
     }));
+
+/** Tried again from the menu, the count goes on: 4 of 6. */
+export const attemptLimit = (number, max) => Math.ceil(number / max) * max;
 
 /** The last moment that a run gave a sign of life. */
 export const lastActivity = (db, runId) =>
@@ -96,6 +102,7 @@ export function readProgress(execution) {
   const steps = attempt ? db.prepare('SELECT * FROM steps WHERE attempt_id = ? ORDER BY id').all(attempt.id) : [];
   const phase =
     phases.find(({ number }) => number === attempt?.phase) ?? phases.find(({ status }) => status !== 'done') ?? phases.at(-1);
+  const question = isRunning ? openQuestion(runId) : null;
   const step = steps.findLast(({ status }) => status === 'running') ?? null;
   return {
     now,
@@ -107,7 +114,7 @@ export function readProgress(execution) {
     attempt,
     session: steps.findLast(({ kind }) => kind !== 'check') ?? null,
     step,
-    question: isRunning ? (openQuestion(runId) ?? null) : null,
+    question: question ? { ...question, title: titleOf(question.doc, root) } : null,
     failures: readFailures(db, features),
     isPaused: isRunning && !step && existsSync(path.join(root, PAUSE_FILE)),
     done: features.reduce((sum, { done }) => sum + done, 0),
@@ -128,7 +135,7 @@ export function summaryOf(execution) {
   if (execution.waitingUntil) status = 'esperando cota';
   if (progress.question) status = 'esperando você';
   return {
-    feature: current.name,
+    feature: current.title,
     phase: `fase ${phases.indexOf(phase) + 1} de ${phases.length}`,
     status,
     percent: `${percentOf(progress)}%`,

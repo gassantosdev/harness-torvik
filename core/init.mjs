@@ -61,7 +61,7 @@ async function askAll(ask, detected) {
       config = withValue(config, question.where, suggestion);
     }
   }
-  if (config.architecture === null) delete config.architecture;
+  for (const name of ['architecture', 'name']) if (config[name] === null) delete config[name];
   return config;
 }
 

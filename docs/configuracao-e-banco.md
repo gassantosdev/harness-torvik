@@ -33,6 +33,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 |---|---|
 | `version` | Formato do arquivo, para conversão futura |
 | `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar. Cada projeto precisa do seu |
+| `name` | Opcional. Nome do projeto no terminal e nos avisos, como "Síndico IA", em uma linha. Sem ele, vale o da pasta, com espaços, inicial maiúscula e siglas comuns em maiúsculas: `sindico-ia` vira "Sindico IA" |
 | `preset` | `nestjs` ou `nextjs`: regras, comandos e sites liberados para o agente |
 | `architecture` | Regras que o agente segue e o revisor cobra: `use-cases`, `ports-and-adapters` e `nest-modules` (NestJS), `feature-folders` e `layers` (Next.js), ou um documento `.md` do projeto. Sem ela, vale o que o código já faz |
 | `personalData` | `true` acrescenta as regras de dados pessoais |

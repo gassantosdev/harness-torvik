@@ -32,19 +32,19 @@ describe('aprovação', () => {
     withRepository({ ...roadmapOf([...TWO, ['gama', '2'], ['delta', '—']]), [BETA]: DRAFT }, (repository) => {
       const { code, output } = repository.roadmap();
       assert.equal(code, 1);
-      assert.match(output, /beta: não está aprovada\. Escreva "\*\*Status:\*\* aprovada" no topo de \.harness\/specs\/fases-beta\.md/);
-      assert.match(output, /gama: bloqueada/);
-      assert.match(repository.status(), /beta +aguardando aprovação[\s\S]*delta +entregue/);
-      assert.match(repository.panel(), /❌ beta: não está aprovada/);
+      assert.match(output, /Beta: não está aprovada\. Escreva "\*\*Status:\*\* aprovada" no topo de \.harness\/specs\/fases-beta\.md/);
+      assert.match(output, /Gama: bloqueada/);
+      assert.match(repository.status(), /Beta +aguardando aprovação[\s\S]*Delta +entregue/);
+      assert.match(repository.panel(), /❌ Beta: não está aprovada/);
     }));
 
   it('aprovada durante a espera, roda sozinha', () =>
     withRun(withCountdown('5m', { ...roadmapOf(CHAIN), [BETA]: DRAFT }), {}, async (repository) => {
       await until(() => isAsking(repository), 'a pergunta');
-      assert.match(repository.panel(), /❓ beta não está aprovada/);
+      assert.match(repository.panel(), /❓ Beta não está aprovada/);
       repository.write(BETA, DRAFT.replace('rascunho', 'aprovada'));
       await until(() => isIdle(repository), 'terminar');
-      assert.match(repository.status(), /beta +entregue/);
+      assert.match(repository.status(), /Beta +entregue/);
     }));
 
   it('documento sozinho sem aprovação é recusado antes de criar a branch', () =>
@@ -72,7 +72,7 @@ describe('mudanças durante a execução', () => {
     it(`${name}: a da próxima é lida`, () =>
       withRepository(features(CHAIN), (repository) => {
         const { code, output } = repository.roadmap({ FAKE_MODE: 'edit-once', FAKE_EDIT: beta, FAKE_TEXT: '\n## Fase 2: nova' });
-        assert.match(output, /beta[\s\S]*Fase 2, tentativa 1/);
+        assert.match(output, /Beta[\s\S]*Fase 2, tentativa 1/);
         assert.equal(code, 0, output);
       }));
 
@@ -98,7 +98,7 @@ describe('mudanças durante a execução', () => {
   it('no Git: a mudança da próxima não se perde se a atual falhar', () =>
     withRepository(versioned(TWO), (repository) => {
       const { output } = repository.roadmap({ FAKE_MODE: 'edit-red', FAKE_EDIT: 'docs/specs/fases-beta.md', RALPH_MAX_ATTEMPTS: '1' });
-      assert.match(output, /beta[\s\S]*implementando/);
+      assert.match(output, /Beta[\s\S]*implementando/);
       assert.match(repository.git('show', 'feat/beta:docs/specs/entregas/beta/fases.md'), /^mudou$/m);
       assert.equal(repository.git('status', '--porcelain'), '');
     }));
@@ -109,7 +109,7 @@ describe('mudanças durante a execução', () => {
       const { code, output } = repository.roadmap({ FAKE_MODE: 'edit-once', FAKE_EDIT: '.harness/specs/roadmap.md', FAKE_TEXT: row });
       assert.equal(code, 0, output);
       assert.match(output, /O roadmap mudou/);
-      assert.match(repository.status(), /beta +entregue/);
+      assert.match(repository.status(), /Beta +entregue/);
       assert.match(repository.panel(), /📦 2\/2 funcionalidades/);
     }));
 });

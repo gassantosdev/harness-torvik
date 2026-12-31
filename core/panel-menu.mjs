@@ -85,11 +85,12 @@ export class PanelMenu {
     return [...(kind === 'failure' ? [textOf(RETRY)] : []), `${textOf(LEAVE)}    [q] fechar o painel`, wait];
   }
 
-  /** After the run: tries again what failed. */
-  endLines(names, width) {
+  /** After the run: tries again what failed. The keys choose by name, and the screen shows the title. */
+  endLines(failures, width) {
     if (this.draft !== null) return this.draftLines(width);
-    if (names.length > 1 && !this.selected)
-      return ['Escolha qual tentar de novo:', ...names.map((name, index) => `[${index + 1}] ${name}`), '[q] fechar'];
-    return [`Tentar ${this.selected ?? names[0]} de novo:`, `${textOf(RETRY)}    [q] fechar`];
+    if (failures.length > 1 && !this.selected)
+      return ['Escolha qual tentar de novo:', ...failures.map(({ title }, index) => `[${index + 1}] ${title}`), '[q] fechar'];
+    const { title } = failures.find(({ name }) => name === this.selected) ?? failures[0];
+    return [`Tentar ${title} de novo:`, `${textOf(RETRY)}    [q] fechar`];
   }
 }

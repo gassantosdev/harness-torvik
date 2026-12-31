@@ -89,7 +89,7 @@ describe('execução em segundo plano', () => {
       await implementing(repository);
       assert.match(
         repository.vik(['ps']).output,
-        /PROJETO +FUNCIONALIDADE +FASE +SITUAÇÃO +PASTA +TOTAL\nrepository +phases +fase 1 de 1 +implementando +\S+\/repository +0%/,
+        /PROJETO +FUNCIONALIDADE +FASE +SITUAÇÃO +PASTA +TOTAL\nRepository +Phases +fase 1 de 1 +implementando +\S+\/repository +0%/,
       );
       const second = repository.vik(['run', DOC]);
       assert.equal(second.code, 1);

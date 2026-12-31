@@ -2,110 +2,117 @@
 // delivered, and sent to the webhook. A failure here never stops a run.
 //
 // Called by loop.sh, from the root of the project:
-//   notifications.mjs <type> [message]
+//   notifications.mjs <type> [message] [document]
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { money } from './costs.mjs';
 import { database, transaction } from './database.mjs';
+import { isRoadmap, titleOf } from './document.mjs';
+import { clean, compose, lateNotice, MAX_TEXT, shortReason } from './messages.mjs';
+import { capitalize } from './names.mjs';
 import { listRecipients } from './recipients.mjs';
 import { hasDestination, isDisabled, send, TIMEOUT_MS } from './webhook.mjs';
 import { reasonOf } from './webhook-response.mjs';
+import { tryGit } from './workpoint.mjs';
 
 /** Of the format. The workflow refuses the ones it does not know. */
 export const EVENT_VERSION = 1;
 const IMPORTANT = ['answer.waiting', 'run.completed', 'run.failed'];
 export const EVENT_TYPES = ['phase.completed', 'feature.completed', 'quota.waiting', ...IMPORTANT, 'test'];
-const MAX_TEXT = 400;
 /** Longer than the wait, or another process would send the same event. */
 const CLAIM_MS = 2 * TIMEOUT_MS;
 const LATE_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 /** Old news help nobody; what was delivered only serves to find a problem. */
 const KEPT = { pendingMs: 3 * DAY_MS, deliveredMs: 30 * DAY_MS };
-const SECRET =
-  /(sk-[\w-]{16,}|gh[pousr]_\w{20,}|AKIA[0-9A-Z]{16}|eyJ[\w-]{10,}\.[\w.-]+|\b\w+:\/\/[^\s:@/]+:[^\s@]+@\S+|\b\w*(?:key|token|secret|password|senha)\w*\s*[=:]\s*\S+)/gi;
-
-const clean = (text) => {
-  const short = String(text ?? '').replace(SECRET, '[oculto]').replace(/[ \t]+/g, ' ').trim();
-  return short.length > MAX_TEXT ? `${short.slice(0, MAX_TEXT - 1)}…` : short;
-};
-
-const minutes = (ms) => {
-  const total = Math.round(ms / 60_000);
-  if (total < 1) return 'menos de 1 min';
-  return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`;
-};
-const spent = ({ costUsd, durationMs }) => `${money(costUsd)} · ${minutes(durationMs)}`;
-const at = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
-/** Title and details of each type. */
-const TEXTS = {
-  'phase.completed': ({ feature, phase }, event) => [
-    `${feature.name}: fase ${phase.number} de ${phase.total} entregue`,
-    `${phase.title}\n${spent(event)}`,
-  ],
-  'feature.completed': ({ feature }, event) => [
-    `${feature.name} entregue${feature.number ? ` (${feature.number} de ${feature.total})` : ''}`,
-    spent(event),
-  ],
-  'quota.waiting': ({ feature }, { until }) => [
-    `Sem cota até ${at(until)}`,
-    `${feature ? `${feature.name} continua` : 'A execução continua'} sozinha depois disso.`,
-  ],
-  'answer.waiting': ({ feature }, { until, kind, message }) => [
-    kind === 'approval' ? `${feature.name} espera a sua aprovação` : `${feature.name} falhou: o que fazer?`,
-    [message, `Responda em \`vik watch\`. Sem resposta, segue adiante às ${at(until)}.`].filter(Boolean).join('\n'),
-  ],
-  'run.completed': (_, event) => [event.message, spent(event)],
-  'run.failed': (_, event) => ['A execução parou', `${event.message}\n${spent(event)}`],
-};
+/** The words of loop.sh when every attempt was rejected. */
+const NO_ATTEMPT_LEFT = /^a fase \d+ falhou \d+ vez/;
 
 /** Where the run is: its last attempt, or the feature of `doc`. */
 function readContext(db, runId, doc) {
   const run = db
     .prepare(
-      `SELECT runs.project_id AS projectId, runs.max_attempts AS maxAttempts, runs.started_at AS startedAt, projects.name, projects.root
+      `SELECT runs.project_id AS projectId, runs.max_attempts AS maxAttempts, runs.started_at AS startedAt, runs.document, projects.name, projects.root
        FROM runs JOIN projects ON projects.id = runs.project_id WHERE runs.id = ?`,
     )
     .get(runId);
   const last = db
     .prepare(
-      `SELECT attempts.number AS attempt, phases.id, phases.number, phases.title, features.id AS featureId
+      `SELECT attempts.number AS attempt, attempts.status, attempts.reason, phases.id, phases.number, phases.title, features.id AS featureId
        FROM attempts JOIN phases ON phases.id = attempts.phase_id JOIN features ON features.id = phases.feature_id
        WHERE attempts.run_id = :run AND (:doc IS NULL OR features.doc = :doc) ORDER BY attempts.id DESC LIMIT 1`,
     )
     .get({ run: runId, doc });
   const feature = db
     .prepare(
-      `SELECT id, name, position AS number,
+      `SELECT id, doc, position AS number,
          (SELECT count(*) FROM features AS others WHERE others.project_id = features.project_id AND position IS NOT NULL) AS total,
-         (SELECT count(*) FROM phases WHERE feature_id = features.id AND status <> 'removed') AS phases
+         (SELECT count(*) FROM phases WHERE feature_id = features.id AND status <> 'removed') AS phases,
+         (SELECT count(*) FROM phases WHERE feature_id = features.id AND status = 'done') AS donePhases
        FROM features WHERE project_id = :project AND (doc = :doc OR (:doc IS NULL AND id = :last))`,
     )
     .get({ project: run.projectId, doc, last: last?.featureId ?? null });
   return { run, last, feature };
 }
 
-/** In this run, for one phase, one feature or everything. */
-const readSpent = (db, runId, filter, id) =>
+/** Of one run, or of a phase or feature in every run: a resumed one shows its whole cost. */
+const readSpent = (db, column, id) =>
   db
     .prepare(
       `SELECT coalesce(sum(coalesce(attempts.ended_at, :now) - attempts.started_at), 0) AS durationMs,
          coalesce(sum((SELECT sum(cost_usd) FROM steps WHERE attempt_id = attempts.id)), 0) AS costUsd
-       FROM attempts JOIN phases ON phases.id = attempts.phase_id WHERE attempts.run_id = :run AND ${filter} = :id`,
+       FROM attempts JOIN phases ON phases.id = attempts.phase_id WHERE ${column} = :id`,
     )
-    .get({ now: Date.now(), run: runId, id });
+    .get({ now: Date.now(), id });
 
-function buildEvent(db, runId, type, { doc = null, message = '', until = null, kind = null }) {
-  const { run, last, feature } = readContext(db, runId, doc);
-  const isWhole = type.startsWith('run.');
-  const hasPhase = !isWhole && type !== 'feature.completed' && last;
-  const { costUsd, durationMs } = isWhole
-    ? { ...readSpent(db, runId, 'attempts.run_id', runId), durationMs: Date.now() - run.startedAt }
-    : hasPhase && type === 'phase.completed'
-      ? readSpent(db, runId, 'phases.id', last.id)
-      : readSpent(db, runId, 'phases.feature_id', feature?.id ?? null);
+/** Written by loop.sh in the branch that is in the folder. Without it, the notification goes on. */
+const pullRequestLink = () => tryGit('config', '--get', `branch.${tryGit('branch', '--show-current')}.ralphPr`);
+
+/** Which phase stopped the run, if it was in one, and why. */
+function readFailure(last, message) {
+  const isRejected = last?.status === 'rejected' && (!message || NO_ATTEMPT_LEFT.test(message));
+  if (isRejected) return { isInPhase: true, reason: shortReason(last.reason) };
+  return { isInPhase: last?.status === 'stopped' && last.reason === message, reason: message };
+}
+
+/** What the template says of a run that stopped. `note` names the features, when more than one failed. */
+function describeStop({ last, feature }, { message, note }) {
+  const { isInPhase, reason } = readFailure(last, message);
+  // After its phases, as in the pull request, the feature is still where it stopped.
+  const hasPlace = isInPhase || last?.status === 'approved';
+  const full = note ?? (feature ? `${feature.name}: ${message}` : message);
+  const only = hasPlace ? reason : full;
+  return { isInPhase, hasPlace, message: full, reason: note ? `${note} Na última: ${reason}` : only };
+}
+
+const describeFeature = ({ run, feature }, doc) => {
+  if (!feature && !doc) return null;
+  // Run on its own, it may still have the place of an earlier roadmap.
+  const number = isRoadmap(path.join(run.root, run.document)) ? (feature?.number ?? null) : null;
+  return { name: clean(titleOf(feature?.doc ?? doc, run.root)), number, total: number && feature.total };
+};
+
+function spentOn(db, runId, { type, context: { run, last, feature } }) {
+  if (type.startsWith('run.')) return { ...readSpent(db, 'attempts.run_id', runId), durationMs: Date.now() - run.startedAt };
+  if (type === 'phase.completed' && last) return readSpent(db, 'phases.id', last.id);
+  return readSpent(db, 'phases.feature_id', feature?.id ?? null);
+}
+
+/**
+ * Options: `doc` is the feature, or the last one that ran; `message` is the reason, or the title of the end;
+ * `until` and `kind` are of the waits; `delivered` is { done, total }, of a roadmap.
+ */
+function buildEvent(db, runId, type, { doc = null, message = '', note = null, until = null, kind = null, delivered = null }) {
+  const context = readContext(db, runId, doc);
+  const { run, last } = context;
+  const isEnd = type.startsWith('run.');
+  const feature = isEnd && !doc ? null : describeFeature(context, doc);
+  let failure = null;
+  if (type === 'run.failed') failure = describeStop({ last: doc && last, feature }, { message, note });
+  else if (kind === 'failure') failure = { ...readFailure(last, message), hasPlace: true };
+  const hasPhase = last && (failure ? failure.isInPhase : !type.endsWith('.completed') || type === 'phase.completed');
+  const { costUsd, durationMs } = spentOn(db, runId, { type, context });
   const event = {
     version: EVENT_VERSION,
     id: randomUUID(),
@@ -114,16 +121,30 @@ function buildEvent(db, runId, type, { doc = null, message = '', until = null, k
     project: run.name,
     // The name that the first workflow reads.
     source: run.name,
-    feature: !isWhole && feature ? { name: feature.name, number: feature.number, total: feature.number ? feature.total : null } : null,
-    phase: hasPhase ? { number: last.number, total: feature.phases, title: clean(last.title) } : null,
+    feature: failure && !failure.hasPlace ? null : feature,
+    phase: hasPhase ? { number: last.number, total: context.feature.phases, title: capitalize(clean(last.title)) } : null,
     attempt: hasPhase ? { number: last.attempt, max: run.maxAttempts } : null,
     costUsd: Math.round(costUsd * 100) / 100,
     durationMs,
-    until: until === null ? null : new Date(until).toISOString(),
   };
-  const [title, details] = TEXTS[type](event, { costUsd, durationMs, until, kind, message });
-  return { ...event, title: clean(title), details: clean(details) };
+  const text = compose(type, {
+    ...{ ...event, until, kind, delivered, message },
+    ...failure,
+    phases: context.feature && { done: context.feature.donePhases, total: context.feature.phases },
+    document: isRoadmap(path.join(run.root, run.document)) ? null : run.document,
+    link: doc && type.endsWith('.completed') ? pullRequestLink() : null,
+  });
+  return { ...event, until: until === null ? null : new Date(until).toISOString(), delay: null, ...text };
 }
+
+const isText = (value) => typeof value === 'string' && value !== '' && value.length <= MAX_TEXT;
+const isTextOrNull = (value) => value === null || isText(value);
+/** These fields, and no other. */
+const hasFields = (value, fields) =>
+  Object.keys(value ?? {}).every((name) => Object.hasOwn(fields, name)) &&
+  Object.entries(fields).every(([name, isValid]) => value?.[name] !== undefined && isValid(value[name]));
+const STATUS = { symbol: isText, text: isText };
+const LINE = { symbol: isTextOrNull, label: isTextOrNull, value: isText };
 
 const SHAPE = {
   version: (value) => value === EVENT_VERSION,
@@ -138,8 +159,12 @@ const SHAPE = {
   costUsd: (value) => value === null || value >= 0,
   durationMs: (value) => value === null || value >= 0,
   until: (value) => value === null || !Number.isNaN(Date.parse(value)),
-  title: (value) => typeof value === 'string' && value !== '' && value.length <= MAX_TEXT,
+  delay: isTextOrNull,
+  title: isText,
   details: (value) => typeof value === 'string' && value.length <= MAX_TEXT,
+  status: (value) => hasFields(value, STATUS),
+  lines: (value) => Array.isArray(value) && value.every((line) => hasFields(line, LINE)),
+  action: isTextOrNull,
   recipients: (value) => Array.isArray(value) && value.every(({ platform, to }) => platform && to),
 };
 
@@ -189,8 +214,8 @@ const OFFLINE = ['no-response', 'command-failed'];
 
 function markLate(event, createdAt) {
   if (Date.now() - createdAt < LATE_MS) return event;
-  const when = new Date(createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  return { ...event, details: clean(`Aviso atrasado, de ${when}.\n${event.details}`) };
+  const delay = lateNotice(createdAt);
+  return { ...event, delay, details: clean(`${delay}\n${event.details}`) };
 }
 
 /** Sends what is waiting, oldest first. Returns the cause of the last problem, or null. */
@@ -254,12 +279,13 @@ export async function notify(runId, type, options = {}) {
 export function sendTest(root, project, recipients) {
   return send(root, {
     ...{ version: EVENT_VERSION, id: randomUUID(), type: 'test', createdAt: new Date().toISOString() },
-    ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null },
-    ...{ title: 'Mensagem de teste', details: 'Os avisos do Torvik vão chegar aqui.', recipients: recipients.map(toPayload) },
+    ...{ project, source: project, feature: null, phase: null, attempt: null, costUsd: null, durationMs: null, until: null, delay: null },
+    ...compose('test', {}),
+    recipients: recipients.map(toPayload),
   });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [type, message] = process.argv.slice(2);
-  await notify(Number(process.env.TORVIK_RUN_ID), type, { message });
+  const [type, message, doc] = process.argv.slice(2);
+  await notify(Number(process.env.TORVIK_RUN_ID), type, { message, doc: doc || null });
 }

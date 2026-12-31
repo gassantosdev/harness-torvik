@@ -123,7 +123,7 @@ feature_name() {
   basename "$DOC" .md | sed 's/^fases-//'
 }
 
-# notify <type> [message]. The roadmap itself tells the end of a feature.
+# notify <type> [message] [document]. The roadmap itself tells the end of a feature.
 notify() {
   [[ -n ${TORVIK_RUN_ID:-} ]] || return 0
   [[ $1 != run.* || ${RALPH_IN_ROADMAP:-} != 1 ]] || return 0
@@ -138,7 +138,7 @@ die() {
   log "PAROU: $*" >&2
   [[ -n ${RUN_DIR:-} ]] && log "Logs em $RUN_DIR" >&2
   # Who stopped it already knows.
-  [[ $IS_STOPPED == 1 ]] || notify run.failed "$(feature_name): $*"
+  [[ $IS_STOPPED == 1 ]] || notify run.failed "$*" "${DOC:-}"
   [[ $FATAL == 1 && ${RALPH_IN_ROADMAP:-} == 1 ]] && exit 3
   exit 1
 }
@@ -1058,7 +1058,7 @@ $(cat "$RUN_DIR/pr.md")"
 }
 
 open_pull_request() {
-  local diff secret='(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY)'
+  local diff url secret='(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY)'
   diff=$(git diff "$BASE_BRANCH...HEAD") || die "não consegui comparar com $BASE_BRANCH."
   if grep -qE "^\+(.*[^A-Za-z0-9])?$secret" <<<"$diff" || grep -qE "(^|[^A-Za-z0-9])$secret" "$RUN_DIR/pr.md"; then
     die "o diff ou a descrição parece conter um segredo: push cancelado."
@@ -1067,8 +1067,12 @@ open_pull_request() {
     die "o diff contém um arquivo .env: push cancelado."
   fi
   git push -u origin "$branch" || die "o push falhou."
-  gh pr create --base "$BASE_BRANCH" --head "$branch" \
-    --title "$PR_TITLE" --body-file "$RUN_DIR/pr.md" || die "não consegui abrir o PR."
+  url=$(gh pr create --base "$BASE_BRANCH" --head "$branch" \
+    --title "$PR_TITLE" --body-file "$RUN_DIR/pr.md") || die "não consegui abrir o PR."
+  printf '%s\n' "$url"
+  # For the notification, which in a roadmap comes from another process.
+  url=$(grep -oE 'https://[^[:space:]]+/pull/[0-9]+' <<<"$url" | tail -n 1)
+  [[ -z $url ]] || git config "branch.$branch.ralphPr" "$url" || log "aviso: não consegui guardar o link do PR."
 }
 
 # --- main -----------------------------------------------------------------------
@@ -1110,4 +1114,4 @@ describe_branch
 ((OPEN_PR == 0)) || open_pull_request
 
 log "Concluído: ${#PHASES[@]} fases."
-notify run.completed "$(feature_name) entregue"
+notify run.completed '' "$DOC"
