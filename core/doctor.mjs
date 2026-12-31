@@ -165,6 +165,16 @@ function checkLeftovers({ root }) {
 
 const CHECKS = [checkTools, checkGit, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkLeftovers, checkDocuments];
 
+/** A file without permission stops one check, and the others still report. */
+function runCheck(check, context) {
+  try {
+    return check(context);
+  } catch (problem) {
+    if (!problem.path) throw problem;
+    return [error(`Não consegui ler ${path.relative(context.root, problem.path)}. Confira a permissão do arquivo.`)];
+  }
+}
+
 export function diagnose(root) {
   let config;
   try {
@@ -173,7 +183,9 @@ export function diagnose(root) {
     return [error(message)];
   }
   const context = { root, config, detected: detectProject(root) };
-  return CHECKS.flatMap((check) => check(context));
+  const findings = CHECKS.flatMap((check) => runCheck(check, context));
+  // Two checks may stop at the same file.
+  return findings.filter(({ message }, index) => findings.findIndex((other) => other.message === message) === index);
 }
 
 /** Prints what was found. True when nothing stops a run. */

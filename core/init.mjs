@@ -12,6 +12,7 @@ import { askQuestion, isAsked, QUESTIONS, showValue, suggestionOf, valueAt, with
 import { CONFIG_FILE, parseConfig } from './config.mjs';
 import { detectProject, suggestSkills } from './detect.mjs';
 import { printReport } from './doctor.mjs';
+import { describeFindings } from './findings.mjs';
 import { register } from './notify.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 import { askWebhook } from './webhook-settings.mjs';
@@ -39,11 +40,12 @@ function refuse(detected) {
     throw new Error('Não há package.json nesta pasta. O Torvik funciona com projetos NestJS e Next.js.');
 }
 
-function describe({ isEmpty, checks, skills }) {
-  console.log(`Projeto: ${root}`);
-  if (isEmpty) return console.log('A pasta está vazia: a primeira funcionalidade do roadmap vai criar a base do projeto.');
-  if (checks.length === 0) console.log('Não achei comandos de checagem no package.json.');
-  if (skills.length > 0) console.log(`Skills do projeto, que o agente pode usar: ${skills.join(', ')}`);
+function describe(detected) {
+  console.log(`Projeto: ${root}\n`);
+  for (const line of describeFindings(detected)) console.log(line);
+  if (detected.isEmpty) console.log('A pasta está vazia: a primeira funcionalidade do roadmap vai criar a base do projeto.');
+  else if (detected.checks.length === 0) console.log('Não achei comandos de checagem no package.json.');
+  console.log('');
 }
 
 /** Answers what the quick mode does not ask with what was found. */

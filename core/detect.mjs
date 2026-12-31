@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 import { CONFIG_FILE, LISTINGS } from './config.mjs';
 import { isEnvFile } from './local-env.mjs';
+import { projectNameOf } from './names.mjs';
+import { detectArchitecture, detectPersonalData, detectRoadmap, listFiles } from './project-signs.mjs';
 
 const LOCKS = {
   'pnpm-lock.yaml': 'pnpm',
@@ -40,8 +42,27 @@ function readManifest(folder) {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
-    throw new Error(`${file} não é um JSON válido: ${error.message}`);
+    throw Object.assign(new Error(`${file} não é um JSON válido: ${error.message}`), { path: file });
   }
+}
+
+/**
+ * Runs each reading by itself: one that fails on a file stays without an
+ * answer, and the others go on.
+ */
+function createReader(root) {
+  const unreadable = [];
+  const attempt = (read, fallback) => {
+    try {
+      return read();
+    } catch (error) {
+      // Without a file, it is a mistake of this code.
+      if (!error.path) throw error;
+      unreadable.push(path.relative(root, error.path));
+      return fallback;
+    }
+  };
+  return { attempt, unreadable };
 }
 
 function git(root, ...args) {
@@ -52,11 +73,12 @@ function git(root, ...args) {
   }
 }
 
-export function detectBase(root) {
+/** Null when Git does not tell: an empty folder has no branch yet. */
+function detectBase(root) {
   const remote = git(root, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
   if (remote) return remote;
   const branches = git(root, 'branch', '--format=%(refname:short)').split('\n');
-  return ['main', 'master'].find((name) => branches.includes(name)) ?? (git(root, 'branch', '--show-current') || 'main');
+  return ['main', 'master'].find((name) => branches.includes(name)) ?? (git(root, 'branch', '--show-current') || null);
 }
 
 function detectManager(root, manifest) {
@@ -68,15 +90,15 @@ function detectManager(root, manifest) {
 const isCheck = (script) => typeof script === 'string' && !/--watch(?!=false|All=false)|no test specified/.test(script);
 
 /** Folders with their own package.json, such as a front end in `web`. */
-function detectSubprojects(root) {
+function detectSubprojects(root, attempt) {
   return readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules')
     .map(({ name }) => name)
-    .filter((name) => /^[\w-]+$/.test(name) && isCheck(readManifest(path.join(root, name))?.scripts?.build))
+    .filter((name) => /^[\w-]+$/.test(name) && isCheck(attempt(() => readManifest(path.join(root, name)), null)?.scripts?.build))
     .map((name) => ({ name, run: `npm --prefix ${name} run build`, paths: [name] }));
 }
 
-export function detectChecks(root) {
+export function detectChecks(root, { attempt } = createReader(root)) {
   const manifest = readManifest(root);
   if (!manifest) return [];
   const { scripts = {}, dependencies = {} } = manifest;
@@ -89,7 +111,7 @@ export function detectChecks(root) {
     // The client is not in Git: a schema changed by the phase needs a new one.
     ...(dependencies['@prisma/client'] ? [{ name: 'prisma', run: 'npx prisma generate' }] : []),
     ...found,
-    ...detectSubprojects(root),
+    ...detectSubprojects(root, attempt),
   ];
   return all.filter(({ name }, index) => all.findIndex((check) => check.name === name) === index);
 }
@@ -106,36 +128,68 @@ function detectPreset(manifest) {
 const listFolder = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
 
 /** Names only: a value usually carries a password. */
-const detectDatabaseVariables = (root) => [
-  ...new Set(
-    readdirSync(root)
-      .filter(isEnvFile)
-      .flatMap((file) => [...readFileSync(path.join(root, file), 'utf8').matchAll(DATABASE_VARIABLE)])
-      .map(([, name]) => name),
-  ),
-];
-
-function detectSetup(root) {
-  const { dependencies = {} } = readManifest(root) ?? {};
-  if (!COMPOSE_FILES.some((file) => existsSync(path.join(root, file)))) return [];
-  const hasMigrations = dependencies['@prisma/client'] && existsSync(path.join(root, 'prisma/migrations'));
-  return ['docker compose up -d --wait', ...(hasMigrations ? ['npx prisma migrate deploy'] : [])];
+function detectDatabaseVariables(root) {
+  const found = readdirSync(root)
+    .filter(isEnvFile)
+    .map((file) => ({
+      file,
+      names: [...readFileSync(path.join(root, file), 'utf8').matchAll(DATABASE_VARIABLE)].map(([, name]) => name),
+    }))
+    .filter(({ names }) => names.length > 0);
+  return { value: [...new Set(found.flatMap(({ names }) => names))], source: found.map(({ file }) => file) };
 }
 
+function detectSetup(root, { dependencies = {} } = {}) {
+  const compose = COMPOSE_FILES.find((file) => existsSync(path.join(root, file)));
+  if (!compose) return { value: [], source: [] };
+  const hasMigrations = dependencies['@prisma/client'] && existsSync(path.join(root, 'prisma/migrations'));
+  return {
+    value: ['docker compose up -d --wait', ...(hasMigrations ? ['npx prisma migrate deploy'] : [])],
+    source: [compose, ...(hasMigrations ? ['prisma/migrations'] : [])],
+  };
+}
+
+/** The ones of a subproject carry its folder in `paths`. */
+const checkSources = (checks) => [
+  ...new Set(checks.map(({ paths }) => (paths ? `${paths[0]}/package.json` : 'package.json'))),
+];
+
+/** Everything that has an origin, as { value, source }: without an answer, `source` is empty. */
+function readAnswers(root, manifest, reader) {
+  const files = listFiles(root);
+  const preset = detectPreset(manifest);
+  const base = detectBase(root);
+  const checks = detectChecks(root, reader);
+  const skills = listFolder(path.join(root, '.claude/skills'));
+  const unknown = { value: null, source: [] };
+  return {
+    name: { value: projectNameOf({}, root), source: ['nome da pasta'] },
+    preset: { value: preset, source: preset ? ['package.json'] : [] },
+    architecture: detectArchitecture(files, preset),
+    personalData: reader.attempt(() => detectPersonalData(root, files), { ...unknown, fields: [] }),
+    checks: { value: checks, source: checkSources(checks) },
+    setup: detectSetup(root, manifest ?? undefined),
+    roadmap: reader.attempt(() => detectRoadmap(root, files), unknown),
+    base: { value: base ?? 'main', source: base ? ['Git'] : [] },
+    databaseVariables: reader.attempt(() => detectDatabaseVariables(root), { value: [], source: [] }),
+    skills: { value: skills, source: skills.length > 0 ? ['.claude/skills'] : [] },
+  };
+}
+
+/** The answers by name, and in `sources` the files each one came from. */
 export function detectProject(root) {
   const manifest = readManifest(root);
-  const preset = detectPreset(manifest);
-  const skills = listFolder(path.join(root, '.claude/skills'));
+  const reader = createReader(root);
+  const answers = readAnswers(root, manifest, reader);
+  const pick = (field) => Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, answer[field]]));
   return {
+    ...pick('value'),
     isEmpty: !manifest && readdirSync(root).every((name) => NOT_CODE.test(name)),
     hasManifest: manifest !== null,
     manager: detectManager(root, manifest),
-    preset,
-    base: detectBase(root),
-    checks: detectChecks(root),
-    setup: detectSetup(root),
-    databaseVariables: detectDatabaseVariables(root),
-    skills,
+    personalFields: answers.personalData.fields,
+    unreadable: reader.unreadable,
+    sources: pick('source'),
   };
 }
 

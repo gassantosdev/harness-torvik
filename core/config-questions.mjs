@@ -5,7 +5,7 @@ import { DEFAULTS, readErrors } from './config.mjs';
 import { isYes, isYesNo } from './terminal.mjs';
 
 const NONE = '-';
-const PRESETS = [
+export const PRESETS = [
   ['nestjs', 'NestJS'],
   ['nextjs', 'Next.js'],
 ];
@@ -118,8 +118,10 @@ export const QUESTIONS = [
     isQuick: true,
     options: ({ preset }) => [[null, 'Nenhuma em especial: segue o que o código já faz'], ...architecturesOf(preset).map(([name, text]) => [name, text])],
     other: 'ou o caminho de um documento .md do projeto que a descreve',
+    // The one found belongs to the type found: the user may have answered another.
+    suggest: ({ architecture, preset }, config) => (config.preset === preset ? architecture : null),
   },
-  { where: ['personalData'], name: 'Dados pessoais', label: 'O projeto trata dados pessoais?', kind: 'yesNo', isQuick: true },
+  { where: ['personalData'], name: 'Dados pessoais', label: 'O projeto trata dados pessoais?', kind: 'yesNo', isQuick: true, suggest: ({ personalData }) => personalData },
   { where: ['checks'], name: 'Checagens', label: 'Quais comandos conferem cada fase?', kind: 'checks', isQuick: true, suggest: ({ checks }) => checks },
   { where: ['setup'], name: 'Preparação', label: 'O que precisa rodar antes, como subir o banco local?', kind: 'lines', isQuick: ({ setup }) => setup.length > 0, suggest: ({ setup }) => setup },
   { where: ['git', 'visible'], name: 'Harness no Git', label: 'Os arquivos do harness podem ir para o Git?', kind: 'yesNo' },
@@ -129,7 +131,7 @@ export const QUESTIONS = [
     label: 'Caminho do roadmap',
     kind: 'text',
     isQuick: true,
-    suggest: (_, config) => (isLocalOnly(config) ? '.harness/specs/roadmap.md' : undefined),
+    suggest: ({ roadmap }, config) => roadmap ?? (isLocalOnly(config) ? '.harness/specs/roadmap.md' : undefined),
   },
   { where: ['git', 'base'], name: 'Branch base', label: 'Branch base', kind: 'text', suggest: ({ base }) => base },
   { where: ['git', 'branch'], name: 'Formato da branch', label: 'Formato da branch de cada funcionalidade', kind: 'text' },
