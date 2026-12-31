@@ -39,7 +39,10 @@ describe('aprovação', () => {
     }));
 
   it('aprovada durante a espera, roda sozinha', () =>
-    withRun(withCountdown('5m', { ...roadmapOf(CHAIN), [BETA]: DRAFT }), {}, async (repository) => {
+    withRun(withCountdown('5m', roadmapOf(CHAIN)), { FAKE_MODE: 'slow' }, async (repository) => {
+      // A draft from the start is settled before the run.
+      repository.write(BETA, DRAFT);
+      repository.write('.ralph/go', '');
       await until(() => isAsking(repository), 'a pergunta');
       assert.match(repository.panel(), /❓ Beta não está aprovada/);
       repository.write(BETA, DRAFT.replace('rascunho', 'aprovada'));

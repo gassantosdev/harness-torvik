@@ -217,6 +217,6 @@ describe('vik init mostra a leitura', () => {
       chmodSync(path.join(project.dir, '.env'), 0);
       const { code, output } = project.vik(['init'], ['', '', 'n', '']);
       assert.equal(code, 0, output);
-      assert.equal(output.match(/❌ Não consegui ler \.env/g)?.length, 1, output);
+      assert.equal(output.match(/Não consegui ler \.env/g)?.length, 1, output);
     }));
 });

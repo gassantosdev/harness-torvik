@@ -65,7 +65,19 @@ Uma especificação só roda depois de aprovada. Escreva no topo do documento de
 **Status:** aprovada
 ```
 
-No roadmap, a que não estiver aprovada gera um aviso, e a execução espera. Aprovada durante a espera, ela roda sozinha.
+No roadmap, a que não estiver aprovada aparece antes de a execução começar, e você escolhe se roda sem ela. Se for aprovada antes da vez dela, roda normalmente. Se perder a aprovação ou entrar no roadmap durante a execução, o painel pergunta e espera.
+
+### Pendências
+
+Antes de começar, o `vik run` e o menu mostram o que depende de você. O `vik init` e o `vik doctor` mostram a mesma lista, sem perguntar.
+
+| Grupo | Exemplos | O que acontece |
+|---|---|---|
+| ⛔ Impede a execução | GitHub sem login quando a execução abre PR, Docker parado quando a preparação usa Docker, configuração com erro | Não começa |
+| ⚠️ Impede só uma parte | Documento de fases sem aprovação | Você confere de novo, roda sem ela e sem o que depende dela, ou cancela |
+| ℹ️ Para conferir | Variável do `.env.example` sem valor, itens do "Antes de começar" do roadmap | Pede uma confirmação, e só pergunta de novo se surgir um item novo |
+
+Sem pendências, a execução começa direto. Sem terminal, nada é perguntado: com ⛔, ou sem nada aprovado para rodar, não começa; com ⚠️, roda sem a parte pendente e registra no log. As outras observações do `vik doctor` não impedem nem perguntam.
 
 ### Quando uma fase falha
 

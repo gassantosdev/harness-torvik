@@ -16,6 +16,7 @@ import {
 } from './execution.mjs';
 import { summaryOf } from './progress.mjs';
 import { refine } from './refine.mjs';
+import { settlePending } from './start.mjs';
 
 const CORE = import.meta.dirname;
 const HARNESS = path.resolve(CORE, '..');
@@ -61,7 +62,7 @@ function runScript(script, args, cwd) {
 }
 
 export async function startAndWatch(root, document, options) {
-  startExecution(root, document, options);
+  startExecution(root, document, await settlePending(root, document, options));
   console.log(`Execução iniciada em segundo plano. ${LEAVE_HINT}`);
   return process.stdout.isTTY ? runScript('watch.mjs', [], root) : 0;
 }

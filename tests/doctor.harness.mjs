@@ -29,7 +29,7 @@ const trust = ({ dir, home }) =>
 
 describe('vik doctor', () => {
   it('projeto pronto', () =>
-    diagnose({}, {}, { code: 0, shows: [/Nada impede/, /Ainda não há roadmap/], hides: [/❌|confiável/] }, { prepare: trust }));
+    diagnose({}, {}, { code: 0, shows: [/Nada impede/, /Ainda não há roadmap/], hides: [/⛔|confiável/] }, { prepare: trust }));
   it('comando que o harness nega ao agente', () =>
     diagnose({}, { checks: [{ name: 'banco', run: 'npx prisma migrate reset' }] }, { code: 1, shows: [/checagem banco é um comando negado.*reset/] }));
   it('comando proibido em protect.commands', () =>
@@ -66,6 +66,8 @@ describe('vik doctor', () => {
     diagnose({}, { preset: 'django' }, { code: 1, shows: [/preset: use nestjs ou nextjs/] });
     diagnose({ '.harness/specs/roadmap.md': '# R\n\n## Funcionalidades\n' }, {}, { code: 1, shows: [/Roadmap: o roadmap não tem linhas/] });
   });
+  it('arquivo de roadmap sem funcionalidades', () =>
+    diagnose({ '.harness/specs/roadmap.md': '# R\n' }, {}, { code: 0, shows: [/Ainda não há roadmap/] }));
   it('checagem esquecida e documento sem aprovação', () =>
     diagnose(
       {
@@ -73,6 +75,6 @@ describe('vik doctor', () => {
         '.harness/specs/fases-a.md': '# A\n\n## Fase 1: a\n',
       },
       { checks: [{ name: 'testes', run: 'npm test' }] },
-      { code: 0, shows: [/tem "npm run lint", que não está em checks/, /Sem a sua aprovação.*fases-a\.md/] },
+      { code: 0, shows: [/tem "npm run lint", que não está em checks/, /falta a sua aprovação.*fases-a\.md/] },
     ));
 });

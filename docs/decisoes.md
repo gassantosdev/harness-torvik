@@ -255,6 +255,17 @@ Reenvio e espera:
 - **O Torvik espera 30 segundos.** Depois disso, conta como sem resposta e repete para todos: o workflow precisa responder antes. O evento fica reservado por 60 segundos, para dois processos não enviarem o mesmo.
 - **`RALPH_NOTIFY_CMD`** continua com 5 segundos e não informa resultado por canal.
 
+## D21. Pendências antes de rodar
+
+Decidido em 31/12/2026.
+
+- **Uma lista só:** é a do `vik doctor`, em três grupos. ⛔ não começa; ⚠️ deixa escolher; ℹ️ pede uma confirmação. O `vik run` e o menu perguntam antes de criar a execução; o `vik init` e o `vik doctor` só mostram. O que não depende de escolha, como dependência não instalada, fica em "Observações", só nesses dois.
+- **Opções da execução:** a conferência usa o que vai valer, como `--pr`, a variável do terminal e a escolha do menu, e não só a configuração.
+- **Rodar sem** não é falha: a funcionalidade e as dependentes ficam bloqueadas, sem pergunta nem aviso, e o fim da execução é de sucesso, com o nome delas. A escolha vai em `RALPH_LEFT_OUT` e continua ao tentar de novo pelo painel. A aprovação é lida de novo na vez de cada uma.
+- **Confirmação dos ℹ️:** fica em `.ralph/confirmed.json`, só com um código por item. Um item resolvido não pergunta de novo; um novo, sim.
+- **GitHub e Docker:** cada conferência espera 5 segundos. Sem resposta, vira ℹ️. O GitHub é a única que usa a rede, e só quando a execução abre PR.
+- **Destinatário de avisos sem teste** ficou de fora: o `vik notify` já mostra o resultado no cadastro.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.

@@ -7,17 +7,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readArchitecture } from './architectures.mjs';
-import { loadConfig } from './config.mjs';
+import { loadConfig, toEnvironment } from './config.mjs';
 import { detectProject } from './detect.mjs';
-import { isApproved, isRoadmap } from './document.mjs';
 import { findRemote } from './local-env.mjs';
+import { blocker, checkDocker, checkDocuments, checkExample, checkGithub, note, printFindings, usesDocker } from './pending.mjs';
 import { listRecipients } from './recipients.mjs';
-import { loadRoadmap } from './roadmap-index.mjs';
 import { isDisabled, KEY_VARIABLE, notificationWarning, URL_VARIABLE } from './webhook.mjs';
 
 const HOOK = path.resolve(import.meta.dirname, '../claude/hooks/pre-tool-use.mjs');
-const error = (message) => ({ level: 'error', message });
-const warning = (message) => ({ level: 'warning', message });
 
 const readJson = (file) => {
   try {
@@ -27,20 +24,21 @@ const readJson = (file) => {
   }
 };
 const succeeds = (command, args, root) => spawnSync(command, args, { cwd: root, stdio: 'ignore' }).status === 0;
+const hasTool = (tool) => succeeds('bash', ['-c', 'command -v "$1"', 'bash', tool]);
 
 function checkTools({ config }) {
   const agent = process.env.RALPH_AGENT_CMD || 'claude';
-  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', agent, ...(config.git.openPr ? ['gh'] : [])];
+  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', agent, ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
   return needed
-    .filter((tool) => !succeeds('bash', ['-c', 'command -v "$1"', 'bash', tool]))
-    .map((tool) => error(`Ferramenta ausente: ${tool}. Instale antes de rodar.`));
+    .filter((tool) => !hasTool(tool))
+    .map((tool) => blocker(`Ferramenta ausente: ${tool}. Instale antes de rodar.`));
 }
 
 function checkGit({ root, config }) {
   if (!succeeds('git', ['rev-parse', '--verify', `${config.git.base}^{commit}`], root))
-    return [error(`A branch base não existe: ${config.git.base}.`)];
+    return [blocker(`A branch base não existe: ${config.git.base}. Crie a branch ou corrija no \`vik config\`.`)];
   if (config.git.openPr && !succeeds('git', ['remote', 'get-url', 'origin'], root))
-    return [error('git.openPr é true, mas o projeto não tem o remoto origin.')];
+    return [blocker('A execução abre PR, mas o projeto não tem o remoto origin. Crie com `git remote add origin <endereço>`.')];
   return [];
 }
 
@@ -80,21 +78,21 @@ function checkCommands({ root, config }) {
       .map(([, script, test]) => script ?? test)
       .filter((script) => !scripts[script]);
     return [
-      ...(reason ? [error(`A checagem ${name} é um comando negado ao agente: ${run}. ${reason}`)] : []),
-      ...(denied ? [error(`A checagem ${name} é um comando negado em ${denied[0]}: ${run}.`)] : []),
-      ...missing.map((script) => error(`A checagem ${name} usa o script ${script}, que não existe no package.json.`)),
+      ...(reason ? [blocker(`A checagem ${name} é um comando negado ao agente: ${run}. ${reason}`)] : []),
+      ...(denied ? [blocker(`A checagem ${name} é um comando negado em ${denied[0]}: ${run}.`)] : []),
+      ...missing.map((script) => blocker(`A checagem ${name} usa o script ${script}, que não existe no package.json.`)),
     ];
   });
 }
 
 function checkChecks({ root, config, detected }) {
   if (config.checks.length === 0 && detected.isEmpty) return [];
-  if (config.checks.length === 0) return [warning('Nenhuma checagem configurada: só o revisor confere as fases.')];
+  if (config.checks.length === 0) return [note('Nenhuma checagem configurada: só o revisor confere as fases.')];
   const commands = config.checks.map(({ run }) => run).join('\n');
   const forgotten = detected.checks.filter(({ run }) => !commands.includes(run.replace('npm run ', '')) && !commands.includes(run));
   return [
-    ...forgotten.map(({ name, run }) => warning(`O projeto tem "${run}", que não está em checks (${name}).`)),
-    ...(existsSync(path.join(root, 'node_modules')) ? [] : [warning('As dependências não estão instaladas. O primeiro `vik run` instala.')]),
+    ...forgotten.map(({ name, run }) => note(`O projeto tem "${run}", que não está em checks (${name}).`)),
+    ...(existsSync(path.join(root, 'node_modules')) ? [] : [note('As dependências não estão instaladas. O primeiro `vik run` instala.')]),
   ];
 }
 
@@ -102,9 +100,9 @@ function checkEnvironment({ root, config, detected }) {
   const { localEnv, blankEnv } = config.protect;
   const names = detected.databaseVariables.filter((name) => !localEnv.includes(name) && !blankEnv.includes(name));
   return [
-    ...findRemote(localEnv, root, process.env).map((problem) => error(`${problem} (protect.localEnv).`)),
+    ...findRemote(localEnv, root, process.env).map((problem) => blocker(`${problem} (protect.localEnv).`)),
     ...findRemote(names, root, process.env).map((problem) =>
-      error(`${problem}, e o agente poderia usar. Aponte para um banco local, ou ponha em protect.localEnv ou blankEnv.`),
+      blocker(`${problem}, e o agente poderia usar. Aponte para um banco local, ou ponha em protect.localEnv ou blankEnv.`),
     ),
   ];
 }
@@ -121,7 +119,7 @@ function checkTrust({ root }) {
   if (isTrusted(root)) return [];
   const hasAllow = projectSettings(root).some(([, { allow = [] }]) => allow.length > 0);
   const effect = hasAllow ? ' As permissões do .claude do projeto não vão valer.' : '';
-  return [warning(`A pasta não é confiável no Claude Code.${effect} Abra \`claude\` nela uma vez e aceite.`)];
+  return [note(`A pasta não é confiável no Claude Code.${effect} Abra \`claude\` nela uma vez e aceite.`)];
 }
 
 function checkArchitecture({ root, config }) {
@@ -129,27 +127,15 @@ function checkArchitecture({ root, config }) {
     readArchitecture(config.architecture, root);
     return [];
   } catch ({ message }) {
-    return [error(message)];
-  }
-}
-
-function checkDocuments({ root, config }) {
-  const roadmap = path.join(root, config.tasks.roadmap);
-  if (!isRoadmap(roadmap)) return [warning(`Ainda não há roadmap em ${config.tasks.roadmap}. Use \`vik refine\`.`)];
-  try {
-    return loadRoadmap(config.tasks.roadmap)
-      .filter(({ doc }) => !isApproved(readFileSync(doc, 'utf8')))
-      .map(({ doc }) => warning(`Sem a sua aprovação, não vai rodar: ${doc}.`));
-  } catch ({ message }) {
-    return [error(`Roadmap: ${message}`)];
+    return [blocker(message)];
   }
 }
 
 function checkNotifications({ root }) {
   if (isDisabled()) return [];
   const problem = notificationWarning();
-  if (problem) return [warning(`${problem[0].toUpperCase()}${problem.slice(1)}`)];
-  return listRecipients(root).length > 0 ? [] : [warning('Ninguém recebe os avisos deste projeto. Use `vik notify`.')];
+  if (problem) return [note(`${problem[0].toUpperCase()}${problem.slice(1)}`)];
+  return listRecipients(root).length > 0 ? [] : [note('Ninguém recebe os avisos deste projeto. Use `vik notify`.')];
 }
 
 /** They used to be read from there, and would now be a forgotten secret. */
@@ -159,11 +145,11 @@ function checkLeftovers({ root }) {
     const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
     const found = [URL_VARIABLE, KEY_VARIABLE].filter((variable) => new RegExp(`^\\s*(?:export\\s+)?${variable}\\s*=`, 'm').test(text));
     if (found.length === 0) return [];
-    return [warning(`O ${name} define ${found.join(' e ')}, que o Torvik não lê mais do projeto. Apague de lá e use \`vik config\`.`)];
+    return [note(`O ${name} define ${found.join(' e ')}, que o Torvik não lê mais do projeto. Apague de lá e use \`vik config\`.`)];
   });
 }
 
-const CHECKS = [checkTools, checkGit, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkLeftovers, checkDocuments];
+const CHECKS = [checkTools, checkGit, checkGithub, checkDocker, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkLeftovers, checkDocuments, checkExample];
 
 /** A file without permission stops one check, and the others still report. */
 function runCheck(check, context) {
@@ -171,18 +157,31 @@ function runCheck(check, context) {
     return check(context);
   } catch (problem) {
     if (!problem.path) throw problem;
-    return [error(`Não consegui ler ${path.relative(context.root, problem.path)}. Confira a permissão do arquivo.`)];
+    return [blocker(`Não consegui ler ${path.relative(context.root, problem.path)}. Confira a permissão do arquivo.`)];
   }
 }
 
-export function diagnose(root) {
-  let config;
+/** What this run will use: the options of the command win over the file. */
+function contextOf(root, { document, openPr = false, env = {} }) {
+  const config = loadConfig(root);
+  const settings = toEnvironment(config, { ...process.env, ...env });
+  const git = {
+    ...config.git,
+    base: settings.RALPH_BASE_BRANCH,
+    branch: settings.RALPH_BRANCH_FORMAT,
+    openPr: openPr || settings.RALPH_OPEN_PR === '1',
+  };
+  return { root, config: { ...config, git }, detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
+}
+
+/** From the root of the project. `options` are the ones of the run, when there is one. */
+export function diagnose(root, options = {}) {
+  let context;
   try {
-    config = loadConfig(root);
+    context = contextOf(root, options);
   } catch ({ message }) {
-    return [error(message)];
+    return [blocker(message)];
   }
-  const context = { root, config, detected: detectProject(root) };
   const findings = CHECKS.flatMap((check) => runCheck(check, context));
   // Two checks may stop at the same file.
   return findings.filter(({ message }, index) => findings.findIndex((other) => other.message === message) === index);
@@ -191,11 +190,12 @@ export function diagnose(root) {
 /** Prints what was found. True when nothing stops a run. */
 export function printReport(root) {
   const findings = diagnose(root);
-  for (const { level, message } of findings) console.log(`${level === 'error' ? '❌' : '⚠️ '} ${message}`);
-  const errors = findings.filter(({ level }) => level === 'error').length;
-  if (errors > 0) console.log(`\n${errors === 1 ? '1 problema impede' : `${errors} problemas impedem`} a execução.`);
+  printFindings(findings);
+  const count = findings.filter(({ level }) => level === 'blocker').length;
+  if (count > 0) console.log(`${count === 1 ? '1 problema impede' : `${count} problemas impedem`} a execução.`);
+  else if (findings.some(({ leavesOthers }) => leavesOthers === false)) console.log('Nada para rodar antes da sua aprovação.');
   else console.log('✅ Nada impede a execução.');
-  return errors === 0;
+  return count === 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = printReport(process.cwd()) ? 0 : 1;
