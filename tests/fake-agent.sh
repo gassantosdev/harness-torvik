@@ -83,6 +83,11 @@ case $FAKE_MODE in
     node --no-warnings -e "new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec(\"UPDATE phases SET status = 'done'\")" \
       "$XDG_DATA_HOME/torvik/torvik.db"
     ;;
+  # What `tvk notify` and `tvk doctor` write, while the agent works.
+  change-settings)
+    node --no-warnings -e "new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec(\"INSERT INTO recipients (project_id, platform, address, scope) VALUES ('teste', 'discord', '123456789012345678', 'all'); UPDATE projects SET settings_due = 1\")" \
+      "$XDG_DATA_HOME/torvik/torvik.db"
+    ;;
   # Fails the checks, then the review, then passes.
   slow-half) echo x >novo.txt; for _ in $(seq 150); do [[ -f .ralph/go ]] && break; sleep 0.1; done ;;
   third-time) if (($(wc -l <"$FAKE_RUNS") == 1)); then touch red.flag; else rm -f red.flag; fi ;;

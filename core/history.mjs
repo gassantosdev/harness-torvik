@@ -4,7 +4,7 @@
 //   history.mjs start <pid> <document>          prints the ID of the run
 //   history.mjs event <document>                one event of the loop, on stdin
 //   history.mjs end <document> <status> <message>
-//   history.mjs fingerprint                     changes if the history changes
+//   history.mjs fingerprint                     two hashes: of the history, and of what the user may change
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -245,16 +245,17 @@ function endDocument(runId, doc, status, message) {
   if (process.env.RALPH_IN_ROADMAP !== '1') endRun(runId, status, message);
 }
 
-/** Only this project: the others may be writing at the same time. */
+/**
+ * Only this project: the others may be writing at the same time. The second hash
+ * is of what `tvk notify` and `tvk doctor` write, which may happen during a run.
+ */
 function fingerprint(runId) {
   const db = database();
   const projectId = projectOf(db, runId);
   const ofProject = 'WHERE project_id = ?';
   const ofFeatures = `WHERE feature_id IN (SELECT id FROM features ${ofProject})`;
   const ofPhases = `WHERE phase_id IN (SELECT id FROM phases ${ofFeatures})`;
-  const filters = {
-    projects: 'WHERE id = ?',
-    recipients: ofProject,
+  const history = {
     runs: ofProject,
     features: ofProject,
     phases: ofFeatures,
@@ -262,10 +263,14 @@ function fingerprint(runId) {
     attempts: ofPhases,
     steps: `WHERE attempt_id IN (SELECT id FROM attempts ${ofPhases})`,
   };
-  const hash = createHash('sha256');
-  for (const [table, filter] of Object.entries(filters))
-    hash.update(JSON.stringify(db.prepare(`SELECT * FROM ${table} ${filter} ORDER BY id`).all(projectId)));
-  return hash.digest('hex');
+  const settings = { projects: 'WHERE id = ?', recipients: ofProject };
+  const hashOf = (filters) => {
+    const hash = createHash('sha256');
+    for (const [table, filter] of Object.entries(filters))
+      hash.update(JSON.stringify(db.prepare(`SELECT * FROM ${table} ${filter} ORDER BY id`).all(projectId)));
+    return hash.digest('hex');
+  };
+  return `${hashOf(history)} ${hashOf(settings)}`;
 }
 
 function main([command, ...args]) {

@@ -131,7 +131,7 @@ Decidido em 30/12/2026, na etapa 2.
 - **Migrações** em `core/migrations`, numeradas. Uma já publicada não muda: cria-se outra. Cada tabela ou coluna entra na tarefa que a usa.
 - **Motivo da reprovação:** o banco guarda o resumo, com os comandos que falharam ou os títulos do revisor. O texto completo pode citar código e fica no `.ralph/` do projeto; o banco guarda o caminho.
 - **Banco fora do ar no começo:** a execução não inicia, antes de gastar cota. **No meio:** o log avisa e a fase continua, porque quem decide a entrega é o Git (D3).
-- **Banco alterado durante uma sessão do agente:** o loop para. A comparação olha só o projeto, porque os outros gravam ao mesmo tempo.
+- **Banco alterado durante uma sessão do agente:** o loop para se o histórico mudou: execuções, funcionalidades, fases, tarefas, tentativas e etapas. A comparação olha só o projeto, porque os outros gravam ao mesmo tempo. Destinatários e cadastro do projeto só geram um aviso no log (alterado em 31/12/2026): um `tvk notify` do usuário no meio da sessão parava a execução.
 - **`projectId`:** acompanha o projeto se a pasta mudar de lugar. Duas pastas com o mesmo ID são recusadas.
 
 ## D14. Como a retomada funciona

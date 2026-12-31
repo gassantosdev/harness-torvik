@@ -651,7 +651,7 @@ NO_QUOTA=9
 
 # run_session <output> <role> <attempt> <prompt> [extra claude arguments...]
 run_session() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks='' history outcome=pass
+  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks='' before after outcome=pass
   local -a budget=()
   shift 4
   # For the Stop hook. The reviewer changes nothing: it has nothing to check.
@@ -664,8 +664,8 @@ run_session() {
   stream=${out%.json}.stream.jsonl
   : >"$stream"
   event stream --argjson n "$PHASE_N" --arg role "$role" --arg file "$stream" '{n: $n, role: $role, file: $file}'
-  # Nothing else writes about this project while the session is open.
-  history=$(node "$HISTORY_TOOL" fingerprint 2>/dev/null)
+  # Nothing else writes the history of this project while the session is open.
+  before=$(node "$HISTORY_TOOL" fingerprint 2>/dev/null)
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
   RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks \
@@ -684,7 +684,9 @@ run_session() {
   status=$?
   AGENT_PID=''
   rm -f .ralph/agent.json
-  [[ $(node "$HISTORY_TOOL" fingerprint 2>/dev/null) == "$history" ]] || { RESUME_STEP=never; die "o banco do Torvik foi alterado durante a sessão."; }
+  after=$(node "$HISTORY_TOOL" fingerprint 2>/dev/null)
+  [[ ${after% *} == "${before% *}" ]] || { RESUME_STEP=never; die "o banco do Torvik foi alterado durante a sessão."; }
+  [[ $after == "$before" ]] || log "aviso: os destinatários dos avisos ou o cadastro do projeto mudaram durante a sessão."
   # The last "result" event is the answer; a fake agent may print a bare object.
   jq -cR 'fromjson? | select(.type? == "result")' "$stream" | tail -n 1 >"$out"
   [[ -s $out ]] || tail -n 1 "$stream" >"$out"

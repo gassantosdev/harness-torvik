@@ -146,6 +146,19 @@ describe('o próprio Torvik, no loop', () => {
         assert.match(output, /o banco do Torvik foi alterado durante a sessão/);
         assert.equal(repository.commits(), 0);
       }));
+  it('destinatário cadastrado durante a sessão: avisa, e a fase é entregue', () =>
+    withRepository(phases(), (repository) => {
+      const { code, output } = repository.loop({ FAKE_MODE: 'change-settings' });
+      assert.equal(code, 0, output);
+      assert.match(output, /aviso: os destinatários dos avisos ou o cadastro do projeto mudaram durante a sessão/);
+      assert.equal(repository.commits(), 1);
+    }));
+  it('sem mudança no cadastro, não avisa', () =>
+    withRepository(phases(), (repository) => {
+      const { code, output } = repository.loop();
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /mudaram durante a sessão/);
+    }));
 });
 
 describe('protect no loop', () => {
