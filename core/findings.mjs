@@ -30,15 +30,19 @@ const NEEDED = ['preset', 'architecture', 'personalData'];
 
 const sourceText = (source) => `, pelo ${list.format(source)}`;
 
+/** What was found and where, such as "NestJS, pelo package.json". */
+export function describeFinding(detected, finding) {
+  const [key, , valueOf, describeSource = sourceText] = FINDINGS.find(([name]) => name === finding);
+  return `${valueOf(detected)}${describeSource(detected.sources[key])}`;
+}
+
 export function describeFindings(detected) {
   const { sources, unreadable, isEmpty } = detected;
   const isFound = ([key]) => sources[key].length > 0;
   const missing = FINDINGS.filter((finding) => NEEDED.includes(finding[0]) && !isFound(finding));
   return [
     'O que descobri lendo o projeto:',
-    ...FINDINGS.filter(isFound).map(
-      ([key, label, valueOf, describeSource = sourceText]) => `  ${label.padEnd(24)} ${valueOf(detected)}${describeSource(sources[key])}`,
-    ),
+    ...FINDINGS.filter(isFound).map(([key, label]) => `  ${label.padEnd(24)} ${describeFinding(detected, key)}`),
     ...(missing.length > 0 && !isEmpty ? [`Não identifiquei: ${missing.map(([, label]) => label.toLowerCase()).join(', ')}.`] : []),
     ...(unreadable.length > 0 ? [`Não consegui ler: ${unreadable.join(', ')}.`] : []),
   ];

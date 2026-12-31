@@ -106,7 +106,8 @@ export function detectPersonalData(root, files) {
   return { ...NOTHING, fields: [] };
 }
 
+/** With more than one, which is valid is a doubt: `candidates` has them all. */
 export function detectRoadmap(root, files) {
   const found = files.filter((file) => /roadmap[^/]*\.md$/i.test(file) && isRoadmap(path.join(root, file)));
-  return found.length === 1 ? { value: found[0], source: found } : NOTHING;
+  return { ...(found.length === 1 ? { value: found[0], source: found } : NOTHING), candidates: found };
 }

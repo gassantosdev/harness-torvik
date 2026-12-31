@@ -79,11 +79,21 @@ Regras de leitura:
 
 ## Perguntas do init
 
-`vik init` faz as do modo rápido: tipo do projeto, arquitetura, dados pessoais, checagens, preparação (se houver Docker Compose) e roadmap. `vik init --full` faz todas, e `vik config` altera uma por vez. O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `vik config` altera depois, e os destinatários, que ficam com o `vik notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`.
+`vik init` lê o projeto antes e faz só estas:
+
+| Pergunta | Quando |
+|---|---|
+| Nome do projeto | Sempre, com o da pasta como sugestão |
+| Tipo, arquitetura e dados pessoais | Se a leitura não respondeu |
+| Roadmap | Se houver mais de um |
+
+O que foi descoberto e os valores padrão aparecem no resumo, onde cada item pode ser corrigido pelo número antes de gravar. `vik init --full` faz todas as perguntas abaixo, e `vik config` altera uma por vez, com as mesmas explicações.
+
+O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que o `vik config` altera depois, e os destinatários, que ficam com o `vik notify`. O endereço e a chave valem para a máquina toda e não vão para o `torvik.config.json`.
 
 | Tema | Perguntas |
 |---|---|
-| Projeto | Tipo? Arquitetura? |
+| Projeto | Nome? Tipo? Arquitetura? |
 | Tarefas | Onde fica o roadmap? |
 | Git | Branch base? Formato da branch? Abre PR? O harness aparece no Git? |
 | Qualidade | Quais checagens? |

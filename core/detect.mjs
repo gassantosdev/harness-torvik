@@ -169,7 +169,7 @@ function readAnswers(root, manifest, reader) {
     personalData: reader.attempt(() => detectPersonalData(root, files), { ...unknown, fields: [] }),
     checks: { value: checks, source: checkSources(checks) },
     setup: detectSetup(root, manifest ?? undefined),
-    roadmap: reader.attempt(() => detectRoadmap(root, files), unknown),
+    roadmap: reader.attempt(() => detectRoadmap(root, files), { ...unknown, candidates: [] }),
     base: { value: base ?? 'main', source: base ? ['Git'] : [] },
     databaseVariables: reader.attempt(() => detectDatabaseVariables(root), { value: [], source: [] }),
     skills: { value: skills, source: skills.length > 0 ? ['.claude/skills'] : [] },
@@ -188,6 +188,7 @@ export function detectProject(root) {
     hasManifest: manifest !== null,
     manager: detectManager(root, manifest),
     personalFields: answers.personalData.fields,
+    roadmapCandidates: answers.roadmap.candidates,
     unreadable: reader.unreadable,
     sources: pick('source'),
   };

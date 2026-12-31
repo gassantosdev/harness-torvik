@@ -175,9 +175,10 @@ describe('vik init mostra a leitura', () => {
         'web/package.json': '{',
       },
       (project) => {
-        const { code, output } = project.vik(['init'], ['', '', '', '', '', '', '']);
+        const { code, output } = project.vik(['init'], ['', '']);
         assert.equal(code, 0, output);
-        const [reading] = output.split('Qual é o tipo do projeto?');
+        const [reading, questions] = output.split('Qual é o nome do projeto?');
+        assert.ok(questions, output);
         for (const text of [
           /Nome do projeto +Loja, pelo nome da pasta/,
           /Tipo do projeto +NestJS, pelo package\.json/,
@@ -191,7 +192,7 @@ describe('vik init mostra a leitura', () => {
         ])
           assert.match(reading, text);
         assert.ok(!output.includes('segredo'), output);
-        // Enter accepts what was found.
+        // What was found is not asked.
         const config = project.config();
         assert.equal(config.architecture, 'use-cases');
         assert.equal(config.personalData, true);
@@ -205,7 +206,7 @@ describe('vik init mostra a leitura', () => {
 
   it('a arquitetura achada não é sugerida para outro tipo de projeto', () =>
     withProject({ ...NEST, ...filesOf('src/a.use-case.ts') }, (project) => {
-      const { code, output } = project.vik(['init'], ['2', '', '', '', '', '', '']);
+      const { code, output } = project.vik(['init', '--full'], ['', '2', '', 'n', ...Array(25).fill('')]);
       assert.equal(code, 0, output);
       assert.equal(project.config().preset, 'nextjs');
       assert.ok(!('architecture' in project.config()), output);
@@ -214,7 +215,7 @@ describe('vik init mostra a leitura', () => {
   it('com o .env sem permissão, termina e diz o que impede a execução', () =>
     withProject({ ...NEXT, '.env': 'x\n' }, (project) => {
       chmodSync(path.join(project.dir, '.env'), 0);
-      const { code, output } = project.vik(['init'], ['', '', '', '', '', '', '']);
+      const { code, output } = project.vik(['init'], ['', '', 'n', '']);
       assert.equal(code, 0, output);
       assert.equal(output.match(/❌ Não consegui ler \.env/g)?.length, 1, output);
     }));
