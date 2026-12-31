@@ -18,10 +18,7 @@ describe('regras de fora do projeto', () => {
         .trim()
         .split('__PRESET__');
       assert.ok(valueOf('-p').startsWith(start) && valueOf('-p').includes(end));
-      assert.deepEqual(Object.keys(JSON.parse(valueOf('--agents'))), [
-        'torvik-reviewer',
-        'torvik-test-runner',
-      ]);
+      assert.deepEqual(Object.keys(JSON.parse(valueOf('--agents'))), ['torvik-reviewer']);
 
       const settings = JSON.parse(valueOf('--settings'));
       assert.equal(settings.disableAllHooks, false);

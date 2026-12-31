@@ -812,6 +812,23 @@ run_checks() {
   return "$failed"
 }
 
+# What the reviewer does not have to run again. Read from the same rules as
+# run_checks, so it also holds for a review that was resumed.
+checks_summary() {
+  local phase=$1 i command passed='' skipped=''
+  for ((i = 0; i < ${#CHECKS[@]}; i += 4)); do
+    command=${CHECKS[i + 3]}
+    if should_check "$phase" "${CHECKS[i + 1]}" "${CHECKS[i + 2]}" "$command"; then
+      passed+="- \`$command\`"$'\n'
+    else
+      skipped+="- \`$command\`"$'\n'
+    fi
+  done
+  [[ -z $passed ]] || printf '\n\nChecagens que já passaram neste mesmo código:\n\n%s' "${passed%$'\n'}"
+  [[ -z $skipped ]] || printf '\n\nChecagens que não rodaram nesta fase:\n\n%s' "${skipped%$'\n'}"
+  [[ -n $passed$skipped ]] || printf '\n\nO projeto não tem checagens: rode os testes da fase.'
+}
+
 check_dependencies() {
   npm ls --depth=0 && npm ci --dry-run --ignore-scripts --no-audit --no-fund
 }
@@ -976,7 +993,7 @@ run_phase() {
     log "Fase $n: revisando."
     result=$RUN_DIR/fase-$n-revisao-$attempt.json
     check_event "$n" revisor run
-    run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
+    run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
     check_guards
     verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
     if [[ $verdict != APROVADO ]]; then

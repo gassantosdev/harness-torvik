@@ -280,6 +280,17 @@ Decidido em 31/12/2026.
 - **O agente** continua proibido de usar os três nomes, porque o `vik` pode ter sobrado em alguma máquina.
 - **Textos:** um teste recusa o nome antigo em `bin/`, `core/`, `claude/`, `presets/` e no README, fora esse bloqueio. O histórico do Git não foi reescrito.
 
+## D23. Uma rodada de checagens por papel
+
+Decidido em 31/12/2026, depois de medir 22 tentativas em 5 execuções do `portfolio`. As checagens eram a maior parte do tempo, e o modelo, 13%. A mesma checagem rodava até quatro vezes no mesmo código: no sub-agente, no hook de saída, no loop e no revisor.
+
+- **Agente:** roda os testes do que mudou. As checagens de toda fase rodam no hook de saída, que devolve o que falhou uma vez.
+- **Loop:** continua sendo quem decide. Roda todas as da fase, e uma falha reprova. Esta parte não mudou.
+- **Revisor:** recebe do loop o que já passou e o que não rodou. Não repete o que passou; do que não rodou, roda só os testes que a fase criou ou mudou. Nas medições, a repetição não achou nenhuma falha, e a leitura do código achou todas.
+- **Sub-agente `torvik-test-runner` removido:** fazia o mesmo que o hook, com outro modelo, e às vezes voltava sem resposta quando a checagem era lenta.
+- **É uma instrução, não um bloqueio:** o revisor ainda pode rodar um teste para tirar uma dúvida.
+- **Em aberto:** dizer ao agente para não rodar a checagem de última fase por inteiro. Três dessas rodadas acharam falha antes do loop, então depende de medir de novo.
+
 ## Para o futuro
 
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.

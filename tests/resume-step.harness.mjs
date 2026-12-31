@@ -22,6 +22,8 @@ describe('etapa retomada', () => {
       assert.match(output, /Retomando a fase 1 pela revisão/);
       assert.deepEqual([repository.agentRuns(), repository.reviews()], [1, 2]);
       assert.equal(repository.read('.ralph/checks'), 'x\n');
+      // The checks ran before the stop, and the resumed review still knows it.
+      assert.match(repository.reviewPrompt(2), /já passaram neste mesmo código:\n\n- `echo x/);
       // The report of the first run still describes the phase.
       assert.match(repository.git('config', '--get', 'branch.feat/phases.description'), /exemplo/);
       assert.match(repository.read('.ralph/reports/phases-1.md'), /pronto/);
