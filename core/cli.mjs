@@ -146,7 +146,7 @@ const HANDLERS = {
   },
   status(args) {
     const root = requireRoot();
-    return runScript('roadmap.mjs', ['status', ...args.map((file) => fromRoot(root, file))], root);
+    return runScript('roadmap.mjs', ['status', ...args.map((arg) => (arg === '--all' ? arg : fromRoot(root, arg)))], root);
   },
   test: () => spawnSync('npm', ['test'], { cwd: HARNESS, stdio: 'inherit' }).status ?? 1,
   help() {

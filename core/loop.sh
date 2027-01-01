@@ -87,7 +87,7 @@ phase_event() {
     '{n: $n, status: $status} + (if $attempt > 0 then {attempt: $attempt, spec: $spec} else {} end)'
 }
 
-# Where the open attempt would go on from: implement, checks, review, or never
+# Where the open attempt would go on from: implement, checks, review, final, or never
 # when it broke a rule. Empty without an open attempt.
 RESUME_STEP=''
 save_work() {
@@ -390,6 +390,7 @@ RULES_SETTINGS=$(jq -c .settings <<<"$rules")
 RULES_AGENTS=$(jq -c .agents <<<"$rules")
 RULES_PROMPT=$(jq -r .prompt <<<"$rules")
 PHASE_CHECKS=$(jq -c .checks <<<"$rules")
+FINAL_CHECKS=$(jq -c .finalChecks <<<"$rules")
 
 # The .env.local of this project points to production. Next.js never replaces a
 # variable that is already set, even empty: nothing the agent or the checks run
@@ -487,6 +488,7 @@ resume_work() {
     implement) log "Retomando a fase $NEXT_PHASE pela implementação." ;;
     checks) log "Retomando a fase $NEXT_PHASE pelas checagens." ;;
     review) log "Retomando a fase $NEXT_PHASE pela revisão." ;;
+    final) log "Retomando a fase $NEXT_PHASE pelas checagens finais." ;;
   esac
   [[ $(resume_field isSpecChanged) != true ]] || log "aviso: a fase $NEXT_PHASE mudou no documento depois que parou."
 }
@@ -668,7 +670,7 @@ run_session() {
   before=$(node "$HISTORY_TOOL" fingerprint 2>/dev/null)
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
-  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks \
+  RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks RALPH_FINAL_CHECKS=$FINAL_CHECKS \
     ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
     timeout "$TIMEOUT" "$AGENT_CMD" -p "$prompt" \
     --output-format stream-json --verbose \
@@ -771,16 +773,18 @@ has_change_in() {
   [[ $1 == last-phase ]] && ! git --literal-pathspecs diff --quiet "$BASE_BRANCH...HEAD" -- "${paths[@]}"
 }
 
-# should_check <phase> <when> <paths as JSON> <command>
-should_check() {
-  # A phase may ask for a check by citing its command.
-  ! grep -qF -- "$4" <<<"$(phase_section "$1")" || return 0
-  [[ $2 == always ]] || is_last_phase "$1" || return 1
-  has_change_in "$2" "$3"
+# The checks of the last phase are the slow ones: they run once, after the review.
+has_final_checks() {
+  local i
+  for ((i = 0; i < ${#CHECKS[@]}; i += 4)); do
+    [[ ${CHECKS[i + 1]} != last-phase ]] || ! has_change_in last-phase "${CHECKS[i + 2]}" || return 0
+  done
+  return 1
 }
 
+# run_checks <phase> <report> <always|last-phase>
 run_checks() {
-  local phase=$1 report=$2 failed=0 i command
+  local phase=$1 report=$2 when=$3 failed=0 i command
   : >"$report"
   wait_if_paused
   # check <panel name> <command shown> <command...>
@@ -798,35 +802,39 @@ run_checks() {
   }
   # A manual edit of package.json leaves the lock behind, and an upgrade may
   # leave a peer out of range: both only show up on the deploy.
-  if [[ -f package-lock.json && -n $(git status --porcelain -- package.json package-lock.json) ]]; then
+  if [[ $when == always && -f package-lock.json && -n $(git status --porcelain -- package.json package-lock.json) ]]; then
     check dependencias 'npm ls e npm ci --dry-run' check_dependencies
   fi
-  check libs-sem-uso 'libs sem uso' node "$DEPS_TOOL" unused "$RUN_DIR/unused-before.txt"
+  [[ $when != always ]] || check libs-sem-uso 'libs sem uso' node "$DEPS_TOOL" unused "$RUN_DIR/unused-before.txt"
   for ((i = 0; i < ${#CHECKS[@]}; i += 4)); do
     command=${CHECKS[i + 3]}
-    if should_check "$phase" "${CHECKS[i + 1]}" "${CHECKS[i + 2]}" "$command"; then
+    if [[ ${CHECKS[i + 1]} == "$when" ]] && has_change_in "$when" "${CHECKS[i + 2]}"; then
       check "${CHECKS[i]}" "$command" run_command "$command"
     fi
   done
-  ! is_last_phase "$phase" || LAST_CHECKS_DONE=1
   return "$failed"
 }
 
 # What the reviewer does not have to run again. Read from the same rules as
 # run_checks, so it also holds for a review that was resumed.
 checks_summary() {
-  local phase=$1 i command passed='' skipped=''
+  local phase=$1 i command passed='' skipped='' later=''
   for ((i = 0; i < ${#CHECKS[@]}; i += 4)); do
     command=${CHECKS[i + 3]}
-    if should_check "$phase" "${CHECKS[i + 1]}" "${CHECKS[i + 2]}" "$command"; then
+    if ! has_change_in "${CHECKS[i + 1]}" "${CHECKS[i + 2]}"; then
+      skipped+="- \`$command\`"$'\n'
+    elif [[ ${CHECKS[i + 1]} == always ]]; then
       passed+="- \`$command\`"$'\n'
+    elif is_last_phase "$phase"; then
+      later+="- \`$command\`"$'\n'
     else
       skipped+="- \`$command\`"$'\n'
     fi
   done
   [[ -z $passed ]] || printf '\n\nChecagens que já passaram neste mesmo código:\n\n%s' "${passed%$'\n'}"
   [[ -z $skipped ]] || printf '\n\nChecagens que não rodaram nesta fase:\n\n%s' "${skipped%$'\n'}"
-  [[ -n $passed$skipped ]] || printf '\n\nO projeto não tem checagens: rode os testes da fase.'
+  [[ -z $later ]] || printf '\n\nChecagens que rodam depois da sua aprovação:\n\n%s' "${later%$'\n'}"
+  [[ -n $passed$skipped$later ]] || printf '\n\nO projeto não tem checagens: rode os testes da fase.'
 }
 
 check_dependencies() {
@@ -968,7 +976,7 @@ run_phase() {
     find_new_checks
     if [[ $step == checks ]]; then
       log "Fase $n: conferindo."
-      if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md"; then
+      if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-$attempt.md" always; then
         feedback=$(cat "$RUN_DIR/fase-$n-checagens-$attempt.md")
         rejected_event "$n" checks "$RUN_DIR/fase-$n-checagens-$attempt.md"
         log "Fase $n: checagens falharam."
@@ -983,28 +991,45 @@ run_phase() {
         continue
       fi
       RESUME_STEP=review
+      step=review
       save_work
-    elif is_last_phase "$n"; then
-      # They passed on this same code, before the run stopped.
-      LAST_CHECKS_DONE=1
     fi
 
-    wait_if_paused
-    log "Fase $n: revisando."
-    result=$RUN_DIR/fase-$n-revisao-$attempt.json
-    check_event "$n" revisor run
-    run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
-    check_guards
-    verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
-    if [[ $verdict != APROVADO ]]; then
-      check_event "$n" revisor fail
-      feedback=$(jq -r '.result // empty' "$result")
-      rejected_event "$n" review "$result"
-      log "Fase $n: reprovada pelo reviewer."
-      step=implement
-      continue
+    if [[ $step == review ]]; then
+      wait_if_paused
+      log "Fase $n: revisando."
+      result=$RUN_DIR/fase-$n-revisao-$attempt.json
+      check_event "$n" revisor run
+      run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
+      check_guards
+      verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
+      if [[ $verdict != APROVADO ]]; then
+        check_event "$n" revisor fail
+        feedback=$(jq -r '.result // empty' "$result")
+        rejected_event "$n" review "$result"
+        log "Fase $n: reprovada pelo reviewer."
+        step=implement
+        continue
+      fi
+      check_event "$n" revisor pass
     fi
-    check_event "$n" revisor pass
+
+    if is_last_phase "$n"; then
+      if has_final_checks; then
+        RESUME_STEP=final
+        save_work
+        log "Fase $n: checagens finais."
+        if ! run_checks "$n" "$RUN_DIR/fase-$n-checagens-finais-$attempt.md" last-phase; then
+          feedback=$(cat "$RUN_DIR/fase-$n-checagens-finais-$attempt.md")
+          rejected_event "$n" checks "$RUN_DIR/fase-$n-checagens-finais-$attempt.md"
+          log "Fase $n: checagens finais falharam."
+          step=implement
+          continue
+        fi
+        check_guards
+      fi
+      LAST_CHECKS_DONE=1
+    fi
 
     commit_phase "$n"
     # After the last one comes the end of the feature.

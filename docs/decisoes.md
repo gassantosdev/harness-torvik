@@ -152,7 +152,12 @@ Decidido em 30/12/2026, na etapa 2.
 
 Decidido em 30/12/2026, na etapa 2.
 
-- A lista mostra o roadmap inteiro, também o que foi entregue em execuções anteriores. Antes, saía da lista.
+- **Pacotes** (alterado em 01/01/2027; antes, a lista mostrava o roadmap inteiro): cada `### Pacote N` do roadmap reúne as funcionalidades que entraram juntas. A lista mostra inteiro todo pacote com algo a entregar.
+  - O que foi entregue e ainda não teve merge conta como entregue. O que falhou, foi pulado, está bloqueado ou sem aprovação conta como pendente.
+  - O pacote concluído durante a execução fica na tela até o fim dela. Com tudo entregue, aparece o último.
+  - Linhas antes do primeiro subtítulo formam um pacote só.
+  - Os totais, o `tvk status` e o "Entregues" dos avisos seguem o mesmo filtro. `tvk status --all` mostra tudo.
+  - O pacote é um subtítulo, e não uma coluna, porque a gravação do status reescreve a linha com as 6 colunas.
 - O percentual conta só tarefa de fase aprovada. A que o agente deu como pronta aparece ao lado, como "a confirmar".
 - Tempo e custo de cada funcionalidade somam todas as execuções.
 - A ação do momento ainda vem dos arquivos do `.ralph/`: a conversa do agente não entra no banco (D13).
@@ -291,7 +296,27 @@ Decidido em 31/12/2026, depois de medir 22 tentativas em 5 execuções do `portf
 - **Revisor:** recebe do loop o que já passou e o que não rodou. Não repete o que passou; do que não rodou, roda só os testes que a fase criou ou mudou. Nas medições, a repetição não achou nenhuma falha, e a leitura do código achou todas.
 - **Sub-agente `torvik-test-runner` removido:** fazia o mesmo que o hook, com outro modelo, e às vezes voltava sem resposta quando a checagem era lenta.
 - **É uma instrução, não um bloqueio:** o revisor ainda pode rodar um teste para tirar uma dúvida.
-- **Em aberto:** dizer ao agente para não rodar a checagem de última fase por inteiro. Três dessas rodadas acharam falha antes do loop, então depende de medir de novo.
+- **Checagem de última fase por inteiro:** ficou em aberto aqui e foi resolvido na D24.
+
+## D24. A suíte de ponta a ponta roda uma vez, no fim
+
+Decidido em 01/01/2027, depois de medir de novo o `portfolio`: dos 470 minutos, cerca de 80% eram testes, e a maior parte, de ponta a ponta. Dentro da implementação, o agente rodou a suíte inteira 42 vezes, em 129 minutos. No loop, ela rodou 24 vezes, em 70 minutos, sem achar falha. As reprovações vieram todas do revisor, e cada uma descartava a rodada que tinha acabado de passar.
+
+- **Ordem na última fase:** checagens de toda fase, revisor e só então as de `last-phase`. Se uma delas falhar, a fase volta ao agente e passa de novo por tudo.
+- **Agente e revisor:** só rodam dessas checagens os arquivos que escolherem. A suíte inteira é bloqueada pelo hook, também quando chamada pelo comando que está por trás do script do `package.json`.
+- **Documento da fase:** citar o comando não antecipa mais a checagem. Como o harness se comporta fica nas definições dele, e não no projeto.
+- **Teste unitário primeiro:** o refino e o agente só usam ponta a ponta para o que depende do navegador ou da aplicação no ar.
+- **Retomada:** quem parou nas checagens finais continua delas, sem repetir a revisão.
+- **Custo aceito:** uma quebra em outra tela só aparece no fim da funcionalidade e gasta mais uma tentativa. Antes, três rodadas completas do agente acharam falha mais cedo.
+- **As checagens rápidas não param na primeira falha:** juntas levam menos de 30 segundos, e a lista completa evita gastar uma tentativa por problema.
+
+## D25. Regra do harness fica no harness
+
+Decidido em 01/01/2027. O `guideline.md` do `portfolio` vinha da época em que o harness era copiado, e ainda mandava chamar o `torvik-test-runner`, removido na D23.
+
+- **Harness:** como trabalhar. Testes, checagens, libs, commits, limites e relatório, no prompt da fase, no revisor, nos presets e nos hooks.
+- **Projeto:** o que só vale nele. Comandos, design, integrações, URLs e dados que não podem quebrar. Também o que protege o projeto quando o Claude Code é usado fora do loop, como não ler o `.env`.
+- **Revisor:** cobra as instruções do projeto pelo papel (`CLAUDE.md`, `AGENTS.md` e o que eles importam), sem depender de um arquivo com nome fixo.
 
 ## Para o futuro
 

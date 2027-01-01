@@ -55,22 +55,21 @@ Escreva estas linhas exatamente assim. Outro formato muda o comportamento do loo
 | `Dependências removidas:` com cada nome entre crases, na mesma linha | Libera desinstalar só essas libs |
 | `Evals aprovados:` com cada comando `npm run eval:…` entre crases, na mesma linha | Libera só esses evals |
 | `Commit:` com a mensagem entre crases, na mesma linha | Mensagem do commit da fase, em Conventional Commits, até 72 caracteres. Não cite fase nem harness |
-| O comando de uma checagem de última fase, em qualquer ponto da fase | Roda essa checagem também nesta fase |
 | `Exceção aprovada` em qualquer ponto da fase | Dispensa o teste novo |
 
-As duas últimas valem pela simples presença do texto: não as cite para dizer que não se aplicam.
+A última vale pela simples presença do texto: não a cite para dizer que não se aplica.
 
 `next@16` aceita qualquer 16.x; `next@16.5`, qualquer 16.5.x; `next`, sem versão, aceita todas. Vale também para lib que já existe.
 
 As outras linhas `Status:` são do Torvik: ele as grava no título e em cada fase entregue.
 
-As checagens configuradas rodam sempre: não precisam ser citadas. Lib que nenhum arquivo importa reprova a fase: se a fase tira o último uso de uma lib, aprove a remoção dela.
+As checagens configuradas rodam sozinhas: não as cite. As de última fase, como a de ponta a ponta, rodam uma vez, no fim da funcionalidade. Lib que nenhum arquivo importa reprova a fase: se a fase tira o último uso de uma lib, aprove a remoção dela.
 
 ## Uma boa fase
 
 - Cabe em uma execução: poucas tarefas, um assunto.
 - Termina com tudo verde e não quebra o que já existe.
-- Cada tarefa tem um teste que falharia sem ela.
+- Cada tarefa tem um teste que falharia sem ela: unitário sempre que ele bastar, e de ponta a ponta só para o que depende do navegador ou da aplicação no ar.
 - Tem casos de recusa quando grava dado, lê dado de alguém ou expõe uma rota.
 - Diz o critério, não a implementação.
 - Se não dá para testar, declara a `Exceção aprovada`, o motivo e quem confere.

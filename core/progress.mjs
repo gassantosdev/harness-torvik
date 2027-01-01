@@ -9,7 +9,7 @@ import { openQuestion } from './questions.mjs';
 
 const PAUSE_FILE = '.ralph/pause';
 
-const FEATURES = `SELECT features.id, features.doc, features.name, features.status, features.reason,
+const FEATURES = `SELECT features.id, features.doc, features.name, features.position, features.status, features.reason,
     (SELECT count(*) FROM phases JOIN tasks ON tasks.phase_id = phases.id
      WHERE phases.feature_id = features.id AND phases.status <> 'removed') AS total,
     (SELECT count(*) FROM phases JOIN tasks ON tasks.phase_id = phases.id
@@ -21,13 +21,14 @@ const FEATURES = `SELECT features.id, features.doc, features.name, features.stat
   FROM features JOIN projects ON projects.id = features.project_id
   WHERE projects.id = :project`;
 
-/** Every feature of the roadmap, or the one of the document that is running. */
+/** The features of the roadmap in view, or the one of the document that is running. */
 function readFeatures(db, { projectId, root, document }, now) {
   const parameters = { now, project: projectId };
-  const rows = isRoadmap(path.join(root, document))
+  const inRoadmap = isRoadmap(path.join(root, document));
+  const rows = inRoadmap
     ? db.prepare(`${FEATURES} AND features.position IS NOT NULL ORDER BY features.position`).all(parameters)
     : db.prepare(`${FEATURES} AND features.doc = :doc`).all({ ...parameters, doc: path.normalize(originalOf(document)) });
-  return rows.map((row) => ({ ...row, title: titleOf(row.doc, root) }));
+  return rows.map((row) => ({ ...row, number: inRoadmap ? row.position : 1, title: titleOf(row.doc, root) }));
 }
 
 const readPhases = (db, featureId) =>

@@ -160,10 +160,10 @@ function header(execution, progress, tasks) {
 
 function featureLines({ features }) {
   const nameWidth = Math.max(...features.map(({ title }) => title.length), 20);
-  return features.map((feature, index) =>
+  return features.map((feature) =>
     [
       FEATURE_MARKS[feature.status],
-      `${String(index + 1).padStart(2)}  ${feature.title.padEnd(nameWidth)}`,
+      `${String(feature.number).padStart(2)}  ${feature.title.padEnd(nameWidth)}`,
       `${feature.done}/${feature.total} tarefas`.padStart(13),
       (feature.ms === null ? '-' : duration(feature.ms)).padStart(11),
       (feature.usd === null ? '-' : money(feature.usd)).padStart(11),

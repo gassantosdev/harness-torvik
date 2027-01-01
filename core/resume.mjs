@@ -20,6 +20,8 @@ import { projectOf } from './history.mjs';
 import { changedFiles, clean, currentTree, git, isDirty, parentOf, restoreWork, saveWork, treeOf, tryGit } from './workpoint.mjs';
 
 const DIRTY = 'há mudanças não commitadas. Commite, guarde ou descarte antes.';
+/** The code was already checked: if it changes, it has to be checked again. */
+const isChecked = (step) => step === 'review' || step === 'final';
 const refOf = (doc, phase) => `refs/torvik/${slugOf(doc)}/${phase}`;
 
 const ATTEMPTS = `SELECT attempts.* FROM attempts
@@ -57,7 +59,7 @@ export function collect(runId, doc, phase) {
   refuseProtected(changed);
   const commit = saveWork(refOf(doc, phase));
   // Files changed by hand need the checks again before the review.
-  const step = changed.length > 0 && attempt.resume_step === 'review' ? 'checks' : attempt.resume_step;
+  const step = changed.length > 0 && isChecked(attempt.resume_step) ? 'checks' : attempt.resume_step;
   const db = database();
   transaction(db, () =>
     db.prepare('UPDATE attempts SET work_ref = ?, resume_step = ? WHERE id = ?').run(commit, step, attempt.id),
@@ -90,7 +92,7 @@ function restore(runId, doc, phase, specHash) {
   const isSpecChanged = attempt.spec_hash !== specHash;
   const isSameCode = currentTree() === treeOf(attempt.work_ref);
   let step = isRejected || isSpecChanged ? 'implement' : attempt.resume_step;
-  if (step === 'review' && !isSameCode) step = 'checks';
+  if (isChecked(step) && !isSameCode) step = 'checks';
   return {
     step,
     attempt: isRejected ? attempt.number + 1 : attempt.number,

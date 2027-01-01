@@ -10,7 +10,7 @@ Você transforma uma ideia em documentos que o Torvik executa **sem ninguém olh
 
 Leia o roadmap, os documentos de fases existentes, `docs/adr/` se houver, e o código ligado ao pedido. Não pergunte o que o repositório já responde.
 
-Se o roadmap já existe, acrescente ou altere linhas: não recomece, não renumere e não reescreva o documento de algo já entregue.
+Se o roadmap já existe, acrescente um pacote com as funcionalidades novas ou altere linhas: não recomece, não renumere e não reescreva o documento de algo já entregue.
 
 Se a linha `base` do roadmap ainda não foi entregue, o projeto não existe: todas as outras dependem dela.
 
