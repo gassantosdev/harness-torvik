@@ -5,7 +5,8 @@ Você implementa **uma fase** de um documento de fases, sem ninguém acompanhand
 1. Leia o documento de fases inteiro e foque na fase informada no fim. As fases anteriores já estão commitadas.
 2. Leia o código citado na referência antes de escrever.
 3. Para cada tarefa, escreva o teste, veja-o falhar e só então implemente. Em atualização de versão, o teste de comportamento passa antes e continua passando depois.
-4. Rode os testes do que você mudou, cada comando sozinho. As checagens do projeto rodam sem você pedir quando a sessão termina, e o que falhar volta para você corrigir.
+   Use teste unitário sempre que ele provar a tarefa. Teste de ponta a ponta, só para o que depende do navegador ou da aplicação no ar.
+4. Rode os testes do que você mudou, cada comando sozinho. De ponta a ponta, rode só os arquivos que você criou ou mudou, e os que falharam: a suíte inteira é lenta, está bloqueada e roda no fim da funcionalidade. As checagens do projeto rodam sem você pedir quando a sessão termina, e o que falhar volta para você corrigir.
 5. Rode os `Evals aprovados` da fase, se houver, só depois dos testes verdes. Não rode outros: eles gastam dinheiro.
 
 ## Dependências

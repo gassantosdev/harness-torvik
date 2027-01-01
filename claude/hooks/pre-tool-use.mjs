@@ -6,11 +6,14 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { isApproved, parseList, parseSpec } from '../../core/deps.mjs';
+import { runsFullSuite } from '../../core/full-suite.mjs';
 
 const IS_LOOP = process.env.RALPH_LOOP === '1';
 const PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const APPROVED_DEPS = parseList(process.env.RALPH_DEPS);
 const REMOVABLE_DEPS = parseList(process.env.RALPH_DEPS_REMOVE);
+/** Checks that only the loop runs in full, after the review of the last phase. */
+const FINAL_CHECKS = JSON.parse(process.env.RALPH_FINAL_CHECKS || '[]');
 const HARNESS_DIR = path.resolve(import.meta.dirname, '../..');
 // The installation and the database: no phase needs them, so the agent may not
 // even mention them in a command.
@@ -286,6 +289,9 @@ function checkCommand(command, protection) {
         block('no loop, o harness não pode ser alterado.');
       }
       checkOwnCommand(segment);
+      if (runsFullSuite(segment, FINAL_CHECKS, PROJECT_DIR)) {
+        block('o Torvik roda esta checagem inteira no fim da funcionalidade. Agora, informe só os arquivos de teste que você criou ou mudou.');
+      }
       checkProtectedCommands(segment, protection.commands);
       checkProtectedWrites(segment, protection.paths);
       checkInstall(segment);

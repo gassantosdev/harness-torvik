@@ -65,6 +65,28 @@ describe('etapa retomada', () => {
     }
   });
 
+  for (const [name, isEdited, step, reviews] of [
+    ['nas checagens finais: a revisão não se repete', false, 'checagens finais', 1],
+    ['nas checagens finais, com um arquivo mudado à mão: confere e revisa de novo', true, 'checagens\\.', 2],
+  ])
+    it(name, async () => {
+      const checks = [{ name: 'e2e', run: 'touch .ralph/checking; while [ ! -f .ralph/go ]; do sleep 0.1; done', when: 'last-phase' }];
+      const repository = createRepository({ ...FILES, 'torvik.config.json': JSON.stringify({ ...CONFIG, checks }) });
+      try {
+        assert.equal(repository.vik(['run', DOC]).code, 0);
+        await until(() => has(repository, '.ralph/checking'), 'a checagem final começar');
+        process.kill(Number(repository.read('.ralph/current').trim().split('-').at(-1)), 'SIGKILL');
+        repository.write('.ralph/go', '');
+        await until(() => repository.vik(['ps']).output.includes('Nenhuma execução'), 'perceber que morreu');
+        if (isEdited) repository.write('app.ts', "import 'next';\n// à mão\n");
+        assert.match(finish(repository), new RegExp(`Retomando a fase 1 pelas ${step}`));
+        assert.deepEqual([repository.agentRuns(), repository.reviews()], [1, reviews]);
+      } finally {
+        repository.write('.ralph/go', '');
+        repository.remove();
+      }
+    });
+
   it('na implementação, mesmo com o processo morto à força', async () => {
     const repository = createRepository(FILES);
     try {

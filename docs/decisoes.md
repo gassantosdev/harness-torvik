@@ -296,7 +296,19 @@ Decidido em 31/12/2026, depois de medir 22 tentativas em 5 execuções do `portf
 - **Revisor:** recebe do loop o que já passou e o que não rodou. Não repete o que passou; do que não rodou, roda só os testes que a fase criou ou mudou. Nas medições, a repetição não achou nenhuma falha, e a leitura do código achou todas.
 - **Sub-agente `torvik-test-runner` removido:** fazia o mesmo que o hook, com outro modelo, e às vezes voltava sem resposta quando a checagem era lenta.
 - **É uma instrução, não um bloqueio:** o revisor ainda pode rodar um teste para tirar uma dúvida.
-- **Em aberto:** dizer ao agente para não rodar a checagem de última fase por inteiro. Três dessas rodadas acharam falha antes do loop, então depende de medir de novo.
+- **Checagem de última fase por inteiro:** ficou em aberto aqui e foi resolvido na D24.
+
+## D24. A suíte de ponta a ponta roda uma vez, no fim
+
+Decidido em 01/01/2027, depois de medir de novo o `portfolio`: dos 470 minutos, cerca de 80% eram testes, e a maior parte, de ponta a ponta. Dentro da implementação, o agente rodou a suíte inteira 42 vezes, em 129 minutos. No loop, ela rodou 24 vezes, em 70 minutos, sem achar falha. As reprovações vieram todas do revisor, e cada uma descartava a rodada que tinha acabado de passar.
+
+- **Ordem na última fase:** checagens de toda fase, revisor e só então as de `last-phase`. Se uma delas falhar, a fase volta ao agente e passa de novo por tudo.
+- **Agente e revisor:** só rodam dessas checagens os arquivos que escolherem. A suíte inteira é bloqueada pelo hook, também quando chamada pelo comando que está por trás do script do `package.json`.
+- **Documento da fase:** citar o comando não antecipa mais a checagem. Como o harness se comporta fica nas definições dele, e não no projeto.
+- **Teste unitário primeiro:** o refino e o agente só usam ponta a ponta para o que depende do navegador ou da aplicação no ar.
+- **Retomada:** quem parou nas checagens finais continua delas, sem repetir a revisão.
+- **Custo aceito:** uma quebra em outra tela só aparece no fim da funcionalidade e gasta mais uma tentativa. Antes, três rodadas completas do agente acharam falha mais cedo.
+- **As checagens rápidas não param na primeira falha:** juntas levam menos de 30 segundos, e a lista completa evita gastar uma tentativa por problema.
 
 ## Para o futuro
 
