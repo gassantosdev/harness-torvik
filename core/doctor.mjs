@@ -136,7 +136,10 @@ function checkNotifications({ root }) {
   if (isDisabled()) return [];
   const problem = notificationWarning();
   if (problem) return [note(`${problem[0].toUpperCase()}${problem.slice(1)}`)];
-  return listRecipients(root).length > 0 ? [] : [note('Ninguém recebe os avisos deste projeto. Use `tvk notify`.')];
+  const recipients = listRecipients(root);
+  if (recipients.length === 0) return [note('Ninguém recebe os avisos deste projeto. Use `tvk notify`.')];
+  if (recipients.some(({ isEnabled }) => isEnabled)) return [];
+  return [note('Todos os destinatários dos avisos estão desligados. Use `tvk notify` para religar.')];
 }
 
 /** They used to be read from there, and would now be a forgotten secret. */

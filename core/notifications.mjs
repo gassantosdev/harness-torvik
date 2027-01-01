@@ -135,7 +135,7 @@ function buildEvent(db, runId, type, { doc = null, message = '', note = null, un
   return { ...event, until: until === null ? null : new Date(until).toISOString(), delay: null, ...text };
 }
 
-const wants = ({ scope }, type) => scope === 'all' || IMPORTANT.includes(type);
+const wants = ({ scope, isEnabled }, type) => isEnabled && (scope === 'all' || IMPORTANT.includes(type));
 const toPayload = ({ platform, address }) => ({ platform, to: address });
 
 function claim(db, id) {
@@ -183,13 +183,14 @@ function markLate(event, createdAt) {
 export async function deliverPending(root, projectId) {
   if (isDisabled() || !hasDestination()) return null;
   const db = database();
-  const recipients = listRecipients(root);
   let problem = null;
   for (const { id, type, body, createdAt } of readPending(db, projectId)) {
     if (!claim(db, id)) continue;
+    // Each time: someone may be switched off while the one before is sent.
+    const recipients = listRecipients(root);
     const accepted = readAccepted(db, id);
     const missing = recipients.filter((recipient) => wants(recipient, type) && !accepted.has(recipient.id));
-    // Without anybody registered, the workflow may still have its own list.
+    // Without anybody registered, not even switched off, the workflow may still have its own list.
     const isWanted = recipients.length === 0 || missing.length > 0;
     const result = isWanted ? await send(root, { ...markLate(JSON.parse(body), createdAt), recipients: missing.map(toPayload) }) : NOTHING_TO_SEND;
     problem = settle(db, id, missing, result) ?? problem;
@@ -224,8 +225,10 @@ export async function notify(runId, type, options = {}) {
   try {
     const db = database();
     const { run } = readContext(db, runId, null);
+    const recipients = listRecipients(run.root);
     // Without an address, it waits for one only if there is someone to receive it.
-    if (!hasDestination() && listRecipients(run.root).length === 0) return;
+    if (recipients.length === 0 && !hasDestination()) return;
+    if (recipients.length > 0 && !recipients.some(({ isEnabled }) => isEnabled)) return;
     const event = buildEvent(db, runId, type, options);
     transaction(db, () => keep(db, runId, run.projectId, event));
     const problem = await deliverPending(run.root, run.projectId);

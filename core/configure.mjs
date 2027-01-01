@@ -5,17 +5,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { askQuestion, QUESTIONS, showValue } from './config-questions.mjs';
 import { CONFIG_FILE, loadConfig } from './config.mjs';
 import { detectProject } from './detect.mjs';
+import { refuseWhileRunning, writeWhileIdle } from './runs.mjs';
 import { Cancelled, openTerminal } from './terminal.mjs';
 import { askWebhook, describeWebhook } from './webhook-settings.mjs';
 
 const WEBHOOK = { name: 'Webhook dos avisos' };
+const root = process.cwd();
 const OPTIONS = [...QUESTIONS, WEBHOOK];
 
 async function main() {
+  refuseWhileRunning(root);
   // Only a valid file can be changed here.
   loadConfig();
   const terminal = openTerminal();
-  const detected = detectProject(process.cwd());
+  const detected = detectProject(root);
   for (;;) {
     // The file as the user wrote it, without the defaults.
     const config = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
@@ -32,12 +35,12 @@ async function main() {
     if (answer === '') return;
     const question = OPTIONS[answer - 1];
     if (question === WEBHOOK) {
-      await askWebhook(terminal);
+      await askWebhook(terminal, (write) => writeWhileIdle(root, write));
       console.log(`Gravado. ${WEBHOOK.name}: ${describeWebhook()}`);
       continue;
     }
     const changed = await askQuestion(terminal.ask, question, config, detected);
-    writeFileSync(CONFIG_FILE, `${JSON.stringify(changed, null, 2)}\n`);
+    writeWhileIdle(root, () => writeFileSync(CONFIG_FILE, `${JSON.stringify(changed, null, 2)}\n`));
     console.log(`Gravado. ${question.name}: ${showValue(question, changed)}`);
   }
 }

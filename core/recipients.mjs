@@ -46,9 +46,38 @@ export const maskAddress = (address) => `…${address.slice(-4)}`;
 const projectIdOf = (root) => loadConfig(root).projectId;
 
 export const listRecipients = (root) =>
-  database().prepare('SELECT id, platform, address, scope FROM recipients WHERE project_id = ? ORDER BY id').all(projectIdOf(root));
+  database()
+    .prepare('SELECT id, platform, address, scope, is_enabled FROM recipients WHERE project_id = ? ORDER BY id')
+    .all(projectIdOf(root))
+    .map(({ is_enabled: isEnabled, ...recipient }) => ({ ...recipient, isEnabled: isEnabled === 1 }));
 
-/** All or none. They may take the place of another one. Returns the IDs. */
+/** Without the ones that the user switched off. */
+export const listEnabled = (root) => listRecipients(root).filter(({ isEnabled }) => isEnabled);
+
+/** What is still waiting for the others is old news here: marked as settled, it does not arrive. */
+function enable(db, id) {
+  const { changes } = db.prepare('UPDATE recipients SET is_enabled = 1 WHERE id = ? AND is_enabled = 0').run(id);
+  if (changes === 0) return;
+  db.prepare(
+    `INSERT INTO deliveries (event_id, recipient_id, delivered_at)
+     SELECT events.id, recipients.id, ? FROM events JOIN recipients ON recipients.project_id = events.project_id
+     WHERE recipients.id = ? AND events.delivered_at IS NULL
+     ON CONFLICT (event_id, recipient_id) DO UPDATE SET delivered_at = excluded.delivered_at, error = NULL`,
+  ).run(Date.now(), id);
+}
+
+export function switchOn(ids) {
+  const db = database();
+  transaction(db, () => ids.forEach((id) => enable(db, id)));
+}
+
+export function switchOff(ids) {
+  const db = database();
+  const disable = db.prepare('UPDATE recipients SET is_enabled = 0 WHERE id = ?');
+  transaction(db, () => ids.forEach((id) => disable.run(id)));
+}
+
+/** All or none. They may take the place of another one, and one that was off is on again. Returns the IDs. */
 export function addRecipients(root, recipients, replacedId = null) {
   const db = database();
   const config = loadConfig(root);
@@ -60,6 +89,7 @@ export function addRecipients(root, recipients, replacedId = null) {
        ON CONFLICT (project_id, platform, address) DO UPDATE SET scope = excluded.scope RETURNING id`,
     );
     const ids = recipients.map(({ platform, address, scope }) => add.get(projectId, platform, address, scope).id);
+    for (const id of ids) enable(db, id);
     // The same address keeps its deliveries.
     if (replacedId !== null && !ids.includes(replacedId)) db.prepare('DELETE FROM recipients WHERE id = ?').run(replacedId);
     return ids;

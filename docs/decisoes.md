@@ -183,6 +183,7 @@ Decidido em 30/12/2026, na etapa 4.
 
 Decidido em 30/12/2026, na etapa 5.
 
+- **Durante uma execução** (decidido em 31/12/2026): `tvk init` e `tvk config` recusam, também com ela pausada, porque gravam arquivos que o loop protege. Conferem ao abrir e de novo ao gravar, na mesma transação que registra uma execução. O `tvk config` fica bloqueado por inteiro, inclusive o webhook, que é mais simples de entender. `tvk notify`, `tvk watch`, `tvk status` e `tvk doctor` continuam liberados.
 - `tvk init` grava só no fim, depois da confirmação do resumo. Notificação entra na etapa 6.
 - **Perguntas** (alterado em 31/12/2026): o modo rápido pergunta sempre o nome e, do resto, só o que a leitura não respondeu: tipo, arquitetura e dados pessoais. O roadmap só é perguntado se houver mais de um; sem nenhum, vale o caminho padrão. Os outros itens sem resposta também ficam com o padrão. `--full` pergunta tudo.
 - **Dados pessoais sem sinal:** Enter não vale como "não". É preciso responder.
@@ -209,6 +210,7 @@ Decidido em 30/12/2026, na etapa 6.
 - **Tempo e custo:** os da fase e da funcionalidade somam todas as execuções, também as que falharam. Os da execução são só dela.
 - **Link do PR:** fica no `git config` da branch, em `ralphPr`, porque no roadmap quem avisa é outro processo. Sem o link, o aviso sai sem ele.
 - **Destinatário:** só no banco. Nem o evento guardado o repete, e a tela mostra apenas o fim. Cada um escolhe entre todos os avisos ou só os que precisam dele.
+- **Destinatário desligado** (decidido em 31/12/2026): continua cadastrado e não recebe avisos nem o teste enviado a todos. Desliga por destinatário, não pelo canal inteiro. Ao religar, nada do que ainda esperava envio chega a ele, só o que acontecer depois. Com todos desligados, nada é guardado nem enviado: é diferente da lista vazia, que ainda chama o webhook, porque o workflow pode ter a própria lista. Cadastrar de novo o mesmo endereço religa.
 - **Endereço e chave do webhook** (alterado em 31/12/2026): ficam só em `~/.config/torvik/.env`, com permissão 600, e valem para todos os projetos da máquina. Os arquivos `.env` do projeto não são lidos, porque um valor antigo lá vencia o do Torvik sem ninguém perceber. Uma variável do terminal vence, só naquela execução. O `tvk init` pede os dois a quem quer avisos, e o `tvk config` altera. A digitação da chave é oculta.
 - **Workflow:** arquivo novo no repositório `n8n`, no caminho `torvik-events`. O antigo continua para os projetos que ainda não trocaram e só entende fase entregue e fim.
 - **Harness configurado** (decidido em 31/12/2026): `harness.configured` leva a configuração aplicada. Sai no fim do `tvk init`, se o doctor não apontar ⛔. Com ⛔, fica devido em `projects.settings_due`, e o primeiro `tvk doctor` sem ⛔ envia, uma vez só. Vai também para quem escolheu só os avisos importantes, porque confirma o canal. Não pertence a uma execução. Sem destinatário no init, nada é enviado nem guardado; projeto configurado antes disso não envia, e o `tvk config` também não.
