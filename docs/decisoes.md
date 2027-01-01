@@ -293,6 +293,8 @@ Decidido em 31/12/2026, depois de medir 22 tentativas em 5 execuções do `portf
 
 ## Para o futuro
 
+Os pedidos já aceitos ficam no [backlog](backlog.md).
+
 - Publicação no npm e port do loop para TypeScript. Hoje ele depende de `bash`, `jq` e `timeout`.
 - Conectores de ClickUp e Linear.
 - Interface web, Postgres e uso em várias máquinas.
