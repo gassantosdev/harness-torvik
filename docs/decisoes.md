@@ -310,6 +310,14 @@ Decidido em 01/01/2027, depois de medir de novo o `portfolio`: dos 470 minutos, 
 - **Custo aceito:** uma quebra em outra tela só aparece no fim da funcionalidade e gasta mais uma tentativa. Antes, três rodadas completas do agente acharam falha mais cedo.
 - **As checagens rápidas não param na primeira falha:** juntas levam menos de 30 segundos, e a lista completa evita gastar uma tentativa por problema.
 
+## D25. Regra do harness fica no harness
+
+Decidido em 01/01/2027. O `guideline.md` do `portfolio` vinha da época em que o harness era copiado, e ainda mandava chamar o `torvik-test-runner`, removido na D23.
+
+- **Harness:** como trabalhar. Testes, checagens, libs, commits, limites e relatório, no prompt da fase, no revisor, nos presets e nos hooks.
+- **Projeto:** o que só vale nele. Comandos, design, integrações, URLs e dados que não podem quebrar. Também o que protege o projeto quando o Claude Code é usado fora do loop, como não ler o `.env`.
+- **Revisor:** cobra as instruções do projeto pelo papel (`CLAUDE.md`, `AGENTS.md` e o que eles importam), sem depender de um arquivo com nome fixo.
+
 ## Para o futuro
 
 Os pedidos já aceitos ficam no [backlog](backlog.md).
