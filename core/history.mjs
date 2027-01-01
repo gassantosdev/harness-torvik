@@ -35,13 +35,13 @@ const setFeature = (db, projectId, doc, status, reason = null) =>
 const setMaxAttempts = (db, runId, maxAttempts) =>
   db.prepare('UPDATE runs SET max_attempts = ? WHERE id = ?').run(maxAttempts, runId);
 
-/** The features of a roadmap: [{ doc, name, position, deps, status, phases }]. */
+/** The features of a roadmap that the panel shows: [{ doc, name, position, deps, status, phases }]. */
 export function savePlan(runId, features, maxAttempts) {
   const db = database();
   transaction(db, () => {
     const projectId = projectOf(db, runId);
     setMaxAttempts(db, runId, maxAttempts);
-    // A feature taken out of the roadmap keeps its history, without a place in it.
+    // One taken out of the roadmap, or of a package already delivered, keeps its history without a place in the panel.
     db.prepare('UPDATE features SET position = NULL WHERE project_id = ?').run(projectId);
     const save = db.prepare(
       `INSERT INTO features (project_id, doc, name, position, depends_on, status) VALUES (?, ?, ?, ?, ?, ?)

@@ -43,7 +43,9 @@ function readContext(db, runId, doc) {
     .get({ run: runId, doc });
   const feature = db
     .prepare(
-      `SELECT id, doc, position AS number,
+      `SELECT id, doc,
+         -- The place among the ones in the panel, as in "2 de 3".
+         (SELECT nullif(count(*), 0) FROM features AS others WHERE others.project_id = features.project_id AND others.position <= features.position) AS number,
          (SELECT count(*) FROM features AS others WHERE others.project_id = features.project_id AND position IS NOT NULL) AS total,
          (SELECT count(*) FROM phases WHERE feature_id = features.id AND status <> 'removed') AS phases,
          (SELECT count(*) FROM phases WHERE feature_id = features.id AND status = 'done') AS donePhases

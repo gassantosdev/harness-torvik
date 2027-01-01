@@ -17,7 +17,7 @@ import { nameFromFile } from './names.mjs';
 import { notify } from './notifications.mjs';
 import { ask } from './questions.mjs';
 import { collect, unfinishedMigrations } from './resume.mjs';
-import { chooseParent, committedPhases, inspect, loadRoadmap, planOf, statusTable } from './roadmap-index.mjs';
+import { chooseParent, committedPhases, inspect, loadRoadmap, namesInView, planOf, statusTable } from './roadmap-index.mjs';
 import { announceStart } from './run-start.mjs';
 import { claimRun, endRun, STOPPED_BY_USER } from './runs.mjs';
 import { notificationWarning } from './webhook.mjs';
@@ -47,6 +47,8 @@ class RoadmapRun {
   settled = new Map();
   /** Branch of each delivered feature that is not in the base yet. */
   unmerged = new Map();
+  /** Names in the panel. One that is delivered during the run stays until its end. */
+  shown = new Set();
   /** The branch in the folder, when its feature was left without being delivered. */
   left = null;
   failedInRow = 0;
@@ -80,7 +82,7 @@ class RoadmapRun {
 
     const failed = this.namesOf('failed');
     const blocked = this.namesOf('blocked');
-    console.log(`\n${statusTable(this.roadmap, this.rows, this.base, { failed, blocked })}`);
+    console.log(`\n${statusTable(this.roadmap, this.rows, this.base, { failed, blocked, shown: this.shown })}`);
     if (this.isOver) log('Execução interrompida. Rode de novo para continuar.');
     return this.problem();
   }
@@ -90,7 +92,11 @@ class RoadmapRun {
   }
 
   savePlan() {
-    tryToSave(() => savePlan(this.runId, planOf(this.rows, this.base), Number(process.env.RALPH_MAX_ATTEMPTS)));
+    const plan = planOf(this.rows, this.base);
+    const delivered = new Set(plan.filter(({ status }) => status === 'done').map(({ name }) => name));
+    for (const name of namesInView(this.rows, (row) => delivered.has(row.name))) this.shown.add(name);
+    const inView = plan.filter(({ name }) => this.shown.has(name));
+    tryToSave(() => savePlan(this.runId, inView, Number(process.env.RALPH_MAX_ATTEMPTS)));
   }
 
   saveStatus(row, status, reason) {
@@ -359,7 +365,8 @@ class RoadmapRun {
   /** Null before the roadmap was read. */
   delivered() {
     if (!this.rows) return null;
-    return { done: this.rows.filter(({ name }) => this.settled.get(name) === 'delivered').length, total: this.rows.length };
+    const rows = this.rows.filter(({ name }) => this.shown.has(name));
+    return { done: rows.filter(({ name }) => this.settled.get(name) === 'delivered').length, total: rows.length };
   }
 }
 

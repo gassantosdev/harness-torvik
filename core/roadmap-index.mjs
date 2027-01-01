@@ -38,19 +38,32 @@ export function docOfRow(roadmap, cells) {
   return path.normalize(path.join(path.dirname(roadmap), link));
 }
 
+/** The rows before the first "### Pacote N" form a package too, with no number. */
 export function parseRoadmap(roadmap, text) {
-  return text
-    .split('\n')
-    .filter(isRow)
-    .map(cellsOf)
-    .filter((cells) => cells.length >= 6)
-    .map((cells) => ({
+  const rows = [];
+  let pack = null;
+  for (const line of text.split('\n')) {
+    const heading = line.match(/^### Pacote (\d+)/);
+    if (heading) pack = Number(heading[1]);
+    const cells = isRow(line) ? cellsOf(line) : [];
+    if (cells.length < 6) continue;
+    rows.push({
       number: Number(cells[0]),
       name: cells[1].replaceAll('`', ''),
       deps: (cells[3].match(/\d+/g) ?? []).map(Number),
       doc: docOfRow(roadmap, cells),
       status: cells[5],
-    }));
+      pack,
+    });
+  }
+  return rows;
+}
+
+/** Names of every feature of the packages with something to deliver, or of the last package. */
+export function namesInView(rows, isDelivered) {
+  const open = new Set(rows.filter((row) => !isDelivered(row)).map(({ pack }) => pack));
+  if (open.size === 0) open.add(rows.at(-1).pack);
+  return rows.filter(({ pack }) => open.has(pack)).map(({ name }) => name);
 }
 
 export function loadRoadmap(roadmap) {
@@ -140,21 +153,23 @@ export function inspect(row, base, format = process.env.RALPH_BRANCH_FORMAT) {
   return { state: done > 0 ? 'partial' : 'pending', branch, done };
 }
 
+const isDelivered = ({ state }) => state === 'merged' || state === 'delivered';
+
 /** Every feature, the ones already delivered too, as Git knows them. */
 export const planOf = (rows, base) =>
   rows.map((row) => {
-    const { state, branch } = inspect(row, base);
-    const isDelivered = state === 'merged' || state === 'delivered';
-    const isCommitted = branch ? committedPhases(branch, row.doc) : () => false;
+    const info = inspect(row, base);
+    const isDone = isDelivered(info);
+    const isCommitted = info.branch ? committedPhases(info.branch, row.doc) : () => false;
     return {
       doc: originalOf(row.doc),
       name: row.name,
       position: row.number,
       deps: row.deps,
-      status: isDelivered ? 'done' : 'waiting',
+      status: isDone ? 'done' : 'waiting',
       phases: parsePhases(readFileSync(row.doc, 'utf8')).map((phase) => ({
         ...phase,
-        isDone: isDelivered || isCommitted(phase.n),
+        isDone: isDone || isCommitted(phase.n),
       })),
     };
   });
@@ -168,11 +183,15 @@ function describeState(row, info, isFailed) {
   return isApproved(readFileSync(row.doc, 'utf8')) ? 'pendente' : 'aguardando aprovação';
 }
 
-export function statusTable(roadmap, rows, base, { failed = [], blocked = [] } = {}) {
+/** `shown` are the names to list. Without it, the packages with something to deliver. */
+export function statusTable(roadmap, rows, base, { failed = [], blocked = [], shown = null } = {}) {
   const lines = [`Roadmap ${roadmap}`];
-  const width = Math.max(28, ...rows.map(({ title }) => title.length));
-  for (const row of rows) {
-    const info = inspect(row, base);
+  const infos = new Map(rows.map((row) => [row, inspect(row, base)]));
+  const names = new Set(shown ?? namesInView(rows, (row) => isDelivered(infos.get(row))));
+  const visible = rows.filter(({ name }) => names.has(name));
+  const width = Math.max(28, ...visible.map(({ title }) => title.length));
+  for (const row of visible) {
+    const info = infos.get(row);
     const state = blocked.includes(row.name)
       ? `bloqueada (depende de ${row.deps.join(', ')})`
       : describeState(row, info, failed.includes(row.name));
@@ -180,5 +199,7 @@ export function statusTable(roadmap, rows, base, { failed = [], blocked = [] } =
       `  ${String(row.number).padStart(2)}  ${row.title.padEnd(width)} ${state}`,
     );
   }
+  const hidden = rows.length - visible.length;
+  if (hidden > 0) lines.push(`  Já entregues em outros pacotes: ${hidden}. Veja com \`tvk status --all\`.`);
   return lines.join('\n');
 }

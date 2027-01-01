@@ -51,7 +51,7 @@ Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de or
 | `tvk pause` | Pausa antes da próxima etapa |
 | `tvk resume` | Continua uma execução pausada |
 | `tvk stop` | Para a execução deste projeto |
-| `tvk status [roadmap]` | Mostra a situação de cada funcionalidade do roadmap |
+| `tvk status [roadmap] [--all]` | Mostra a situação dos pacotes com funcionalidade a entregar. Com `--all`, do roadmap inteiro |
 | `tvk test` | Roda os testes do próprio harness, sem gastar cota |
 | `tvk help` | Mostra esta lista |
 

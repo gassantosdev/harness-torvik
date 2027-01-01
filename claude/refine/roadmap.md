@@ -17,6 +17,8 @@ Refinado em <data>.
 
 A ordem das linhas é a ordem de execução.
 
+### Pacote 1: <título curto> (<data, AAAA-MM-DD>)
+
 | # | Funcionalidade | Descrição | Depende de | Documento | Status |
 |---|---|---|---|---|---|
 | 1 | `<nome>` | <uma frase> | — | [fases-<nome>.md](fases-<nome>.md) | pendente |
@@ -42,7 +44,15 @@ A ordem das linhas é a ordem de execução.
 | Documento | Link para o documento de fases, relativo à pasta do roadmap. Fica na mesma pasta |
 | Status | `pendente`. Quem atualiza é o Torvik |
 
-O título `## Funcionalidades` e a ordem das colunas são lidos pelo Torvik. Não use `|` na descrição.
+## Pacotes
+
+Um pacote reúne as funcionalidades que entraram juntas no roadmap. O painel e o `tvk status` mostram inteiro todo pacote com algo a entregar, e escondem o que já foi todo entregue.
+
+- Cada rodada de refino com funcionalidades novas cria um pacote, com o próximo número, no fim de `## Funcionalidades`. Só acrescente a um pacote existente se o usuário pedir.
+- Cada pacote tem a sua tabela, com o mesmo cabeçalho. O `#` continua do pacote anterior.
+- Linhas antigas sem pacote ficam como estão, antes do primeiro `### Pacote`. Separe-as só se o usuário pedir.
+
+O título `## Funcionalidades`, o começo `### Pacote <número>` e a ordem das colunas são lidos pelo Torvik. Não use `|` na descrição.
 
 ## O que o Torvik grava
 

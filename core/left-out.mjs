@@ -40,7 +40,7 @@ export class LeftOut {
   }
 }
 
-export function deliveredText({ settled, leftOut }) {
-  const count = [...settled.values()].filter((state) => state === 'delivered').length;
+export function deliveredText({ settled, shown, leftOut }) {
+  const count = [...settled].filter(([name, state]) => state === 'delivered' && shown.has(name)).length;
   return `Roadmap concluído: ${count} funcionalidade${count === 1 ? '' : 's'}${leftOut.suffix()}`;
 }

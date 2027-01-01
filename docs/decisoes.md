@@ -152,7 +152,12 @@ Decidido em 30/12/2026, na etapa 2.
 
 Decidido em 30/12/2026, na etapa 2.
 
-- A lista mostra o roadmap inteiro, também o que foi entregue em execuções anteriores. Antes, saía da lista.
+- **Pacotes** (alterado em 01/01/2027; antes, a lista mostrava o roadmap inteiro): cada `### Pacote N` do roadmap reúne as funcionalidades que entraram juntas. A lista mostra inteiro todo pacote com algo a entregar.
+  - O que foi entregue e ainda não teve merge conta como entregue. O que falhou, foi pulado, está bloqueado ou sem aprovação conta como pendente.
+  - O pacote concluído durante a execução fica na tela até o fim dela. Com tudo entregue, aparece o último.
+  - Linhas antes do primeiro subtítulo formam um pacote só.
+  - Os totais, o `tvk status` e o "Entregues" dos avisos seguem o mesmo filtro. `tvk status --all` mostra tudo.
+  - O pacote é um subtítulo, e não uma coluna, porque a gravação do status reescreve a linha com as 6 colunas.
 - O percentual conta só tarefa de fase aprovada. A que o agente deu como pronta aparece ao lado, como "a confirmar".
 - Tempo e custo de cada funcionalidade somam todas as execuções.
 - A ação do momento ainda vem dos arquivos do `.ralph/`: a conversa do agente não entra no banco (D13).
