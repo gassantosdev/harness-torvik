@@ -6,7 +6,7 @@ import { loadConfig } from './config.mjs';
 import { database, transaction } from './database.mjs';
 import { projectNameOf } from './names.mjs';
 import { deliverPending, eventOutsideRun, keep } from './notifications.mjs';
-import { listRecipients, PLATFORMS } from './recipients.mjs';
+import { listEnabled, PLATFORMS } from './recipients.mjs';
 import { hasDestination, isDisabled } from './webhook.mjs';
 import { explain } from './webhook-response.mjs';
 
@@ -57,7 +57,7 @@ const isDue = (projectId) => database().prepare('SELECT settings_due AS due FROM
 
 /** For the end of `tvk init`. Without anybody to receive it, nothing is kept. */
 function markDue(root) {
-  if (listRecipients(root).length === 0) return;
+  if (listEnabled(root).length === 0) return;
   const db = database();
   const { projectId } = loadConfig(root);
   transaction(db, () => db.prepare('UPDATE projects SET settings_due = 1 WHERE id = ?').run(projectId));
@@ -77,7 +77,7 @@ function keepSettings(root, config, recipients) {
 
 async function sendDue(root, isReady) {
   const config = loadConfig(root);
-  const recipients = listRecipients(root);
+  const recipients = listEnabled(root);
   if (recipients.length === 0 || !isDue(config.projectId)) return;
   if (!isReady) {
     console.log('A mensagem com a configuração sai quando o `tvk doctor` passar.');

@@ -9,6 +9,7 @@ import { projectNameOf } from './names.mjs';
 import { lastActivity } from './progress.mjs';
 
 export const ALREADY_RUNNING = 'Já há uma execução neste projeto. Use `tvk watch` para ver ou `tvk stop` para parar.';
+const CONFIG_LOCKED = 'Há uma execução neste projeto, e mudar a configuração agora a interromperia. Espere o fim ou use `tvk stop`.';
 /** The words of loop.sh, which may come after the name of the feature. */
 export const STOPPED_BY_USER = 'parado pelo usuário.';
 
@@ -141,6 +142,19 @@ export function claimRun(root, document, pid) {
       )
       .run(projectId, document, pid, startOf(pid), Date.now());
     return Number(lastInsertRowid);
+  });
+}
+
+/** For the commands that change what the loop protects. A paused run is still running. */
+export function refuseWhileRunning(root) {
+  if (findRun(root)?.isRunning) throw new Error(CONFIG_LOCKED);
+}
+
+/** The transaction keeps `claimRun` out: no run starts between the check and the writing. */
+export function writeWhileIdle(root, write) {
+  transaction(database(), () => {
+    if (findRun(root)?.isRunning) throw new Error(`${CONFIG_LOCKED} Esta alteração não foi gravada.`);
+    write();
   });
 }
 

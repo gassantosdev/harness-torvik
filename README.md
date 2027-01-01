@@ -57,6 +57,8 @@ Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de or
 
 Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma por projeto: fechar o painel ou o terminal não a interrompe, mas desligar o computador ou encerrar o WSL, sim. No painel, `[p]` pausa ou continua, `[s]` para a execução e `[q]` fecha só o painel.
 
+Com uma execução ativa no projeto, mesmo pausada, `tvk init` e `tvk config` recusam: mudar a configuração no meio de uma fase pararia o loop. Espere o fim ou use `tvk stop`.
+
 ### Aprovação
 
 Uma especificação só roda depois de aprovada. Escreva no topo do documento de fases, abaixo do título:
@@ -107,6 +109,8 @@ O harness avisa quando a execução começa, com a lista do que vai ser feito, q
 4. No fim do `tvk init`, todos recebem a configuração aplicada, sem nenhum valor secreto. Se houver ⛔, ela sai quando o `tvk doctor` passar. Mudar algo no `tvk config` não envia outra.
 
 O terminal, o painel e os avisos mostram o título do documento de fases e o nome do projeto. O `tvk init` sugere o nome da pasta: `sindico-ia` vira "Sindico IA". Para usar outro, como "Síndico IA", responda com ele ou altere "Nome do projeto" no `tvk config`.
+
+Para deixar de receber por um tempo, use "Desligar, sem remover" no `tvk notify`. O destinatário continua na lista, como desligado. Ao religar, ele recebe só o que acontecer dali em diante. Dá para fazer os dois durante uma execução.
 
 O endereço e a chave valem para todos os projetos desta máquina e ficam em `~/.config/torvik/.env`, que só o seu usuário pode ler. A chave não aparece na tela. Os arquivos `.env` do projeto não são lidos: se sobrou algo lá, o `tvk doctor` avisa. `RALPH_WEBHOOK_URL` e `RALPH_WEBHOOK_KEY` definidas no terminal vencem, só naquela execução.
 

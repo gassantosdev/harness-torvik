@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { projectNameOf } from './names.mjs';
 import { deliverPending, sendTest } from './notifications.mjs';
-import { addRecipients, listRecipients, maskAddress, PLATFORMS, readAddresses, removeRecipient } from './recipients.mjs';
+import { addRecipients, listRecipients, maskAddress, PLATFORMS, readAddresses, removeRecipient, switchOff, switchOn } from './recipients.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 import { hasDestination } from './webhook.mjs';
 import { explain } from './webhook-response.mjs';
@@ -12,7 +12,8 @@ import { explain } from './webhook-response.mjs';
 const SCOPES = { all: 'todos os avisos', important: 'só quando precisa de você ou termina' };
 const NOT_ARRIVED = 'Confira o destinatário e, no n8n, a credencial e a execução do workflow.';
 const nameOf = ({ platform, address }) => `${PLATFORMS[platform].label} ${maskAddress(address)}`;
-const describe = (recipient) => `${nameOf(recipient)}: ${SCOPES[recipient.scope]}`;
+const describe = (recipient) => `${nameOf(recipient)}: ${SCOPES[recipient.scope]}${recipient.isEnabled ? '' : ' (desligado)'}`;
+const toOptions = (recipients) => recipients.map((recipient) => [recipient.id, describe(recipient)]);
 
 function showOptions(question, options) {
   console.log(`\n${question}`);
@@ -102,22 +103,35 @@ export async function register(ask, root) {
   await confirm(ask, root, addRecipients(root, recipients));
 }
 
+function showRecipients(recipients, enabled) {
+  if (recipients.length === 0) console.log('\nNinguém recebe os avisos deste projeto.');
+  else if (enabled.length === 0) console.log('\nTodos estão desligados, e ninguém recebe os avisos deste projeto:');
+  else console.log('\nRecebem os avisos deste projeto:');
+  for (const recipient of recipients) console.log(`  ${describe(recipient)}`);
+}
+
 async function main(root) {
   const { projectId } = loadConfig(root);
   const { ask } = openTerminal();
   for (;;) {
     const recipients = listRecipients(root);
-    console.log(recipients.length === 0 ? '\nNinguém recebe os avisos deste projeto.' : '\nRecebem os avisos deste projeto:');
-    for (const recipient of recipients) console.log(`  ${describe(recipient)}`);
+    const enabled = recipients.filter(({ isEnabled }) => isEnabled);
+    const disabled = recipients.filter(({ isEnabled }) => !isEnabled);
+    showRecipients(recipients, enabled);
     const action = await choose(ask, 'O que fazer?', [
       ['leave', 'Sair'],
       ['add', 'Adicionar'],
-      ...(recipients.length > 0 ? [['test', 'Enviar um teste a todos'], ['remove', 'Remover']] : []),
+      ...(enabled.length > 0 ? [['test', 'Enviar um teste a todos']] : []),
+      ...(recipients.length > 0 ? [['remove', 'Remover']] : []),
+      ...(enabled.length > 0 ? [['off', 'Desligar, sem remover']] : []),
+      ...(disabled.length > 0 ? [['on', 'Religar']] : []),
     ]);
     if (action === 'leave') break;
     if (action === 'add') await register(ask, root);
-    if (action === 'test') await confirm(ask, root, recipients.map(({ id }) => id));
-    if (action === 'remove') removeRecipient(await choose(ask, 'Qual?', recipients.map((recipient) => [recipient.id, describe(recipient)])));
+    if (action === 'test') await confirm(ask, root, enabled.map(({ id }) => id));
+    if (action === 'remove') removeRecipient(await choose(ask, 'Qual?', toOptions(recipients)));
+    if (action === 'off') switchOff(await chooseMany(ask, 'Quem desligar?', toOptions(enabled)));
+    if (action === 'on') switchOn(await chooseMany(ask, 'Quem religar?', toOptions(disabled)));
   }
   const problem = await deliverPending(root, projectId);
   if (problem) console.log(`Há avisos esperando: ${explain(problem)}`);

@@ -119,7 +119,7 @@ Um projeto pode usar mais de uma plataforma. No Telegram e no WhatsApp, separe o
 | Tabela | Guarda |
 |---|---|
 | `projects` | ID, nome, pasta e se a mensagem com a configuração ainda está devida |
-| `recipients` | Plataforma, destinatário e eventos que recebe, por projeto |
+| `recipients` | Plataforma, destinatário, eventos que recebe e se está desligado, por projeto |
 | `features` | Ordem, dependências, status, especificação congelada e ID externo |
 | `phases` | Fases de cada funcionalidade e a situação de cada uma |
 | `tasks` | Tarefas de cada fase: pendente, a confirmar ou pronta |
@@ -127,6 +127,6 @@ Um projeto pode usar mais de uma plataforma. No Telegram e no WhatsApp, separe o
 | `attempts` | Número, motivo da reprovação, orientação do usuário, referência do código incompleto e etapa em que continua |
 | `steps` | Implementação, checagens e revisão: resultado, custo, duração e sessão |
 | `events` | Avisos enviados e pendentes |
-| `deliveries` | Resultado de cada aviso por destinatário: entregue, ou a causa da falha |
+| `deliveries` | Resultado de cada aviso por destinatário: entregue, dispensado ao religar, ou a causa da falha |
 
 Não guarda: código, conversa completa do agente, segredos nem conteúdo do `.env`.

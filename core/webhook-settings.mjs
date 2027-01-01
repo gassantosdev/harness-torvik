@@ -42,8 +42,8 @@ export function describeWebhook() {
   return `${address} (${readSaved(KEY_VARIABLE) ? 'chave já configurada' : 'sem chave'})`;
 }
 
-/** Nothing is written before the last answer. */
-export async function askWebhook({ ask, askHidden }) {
+/** Nothing is written before the last answer. `guard` takes the writing, and may refuse it. */
+export async function askWebhook({ ask, askHidden }, guard = (write) => write()) {
   console.log('\nO endereço e a chave do webhook valem para todos os projetos desta máquina.');
   for (const name of [URL_VARIABLE, KEY_VARIABLE])
     if (process.env[name]) console.log(`${name} está definida no terminal e vence o valor gravado, só nesta execução.`);
@@ -55,8 +55,10 @@ export async function askWebhook({ ask, askHidden }) {
   const hint = readSaved(KEY_VARIABLE) ? 'já configurada, Enter mantém' : 'a digitação não aparece; vazio se não houver';
   const key = await askHidden(`Chave do webhook (${hint})`);
 
-  save([
-    ...(address === savedAddress ? [] : [[URL_VARIABLE, address]]),
-    ...(key === '' ? [] : [[KEY_VARIABLE, key]]),
-  ]);
+  guard(() =>
+    save([
+      ...(address === savedAddress ? [] : [[URL_VARIABLE, address]]),
+      ...(key === '' ? [] : [[KEY_VARIABLE, key]]),
+    ]),
+  );
 }

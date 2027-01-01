@@ -15,6 +15,7 @@ import { printReport } from './doctor.mjs';
 import { describeFindings } from './findings.mjs';
 import { askAll, confirmAnswers } from './init-answers.mjs';
 import { register } from './notify.mjs';
+import { refuseWhileRunning, writeWhileIdle } from './runs.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 import { askWebhook } from './webhook-settings.mjs';
 
@@ -100,6 +101,7 @@ async function offerNotifications(terminal) {
 }
 
 async function main() {
+  refuseWhileRunning(root);
   const detected = detectProject(root);
   refuse(detected);
   const hasGit = succeeds('rev-parse', '--git-dir');
@@ -117,7 +119,7 @@ async function main() {
   parseConfig(JSON.stringify(config));
 
   if (!hasGit) git('init', '-q', '-b', config.git?.base ?? 'main');
-  writeFileSync(CONFIG_FILE, `${JSON.stringify(config, null, 2)}\n`);
+  writeWhileIdle(root, () => writeFileSync(CONFIG_FILE, `${JSON.stringify(config, null, 2)}\n`));
   const files = [CONFIG_FILE, ...(detected.isEmpty ? writeBase(config) : [])];
   const isCommitted = !hasCommit && commitBase(config, files);
   console.log(`\nGravado: ${files.join(', ')}${isCommitted ? ' (com o primeiro commit)' : ''}\n`);
