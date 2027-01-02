@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { openDatabase } from '../core/database.mjs';
-import { readSession } from '../core/quota.mjs';
+import { readSession } from '../core/providers/claude.mjs';
 import { phases } from './loop-support.mjs';
 import { CONFIG, createRepository, ROOT, withRepository } from './support.mjs';
 

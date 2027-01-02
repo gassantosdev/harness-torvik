@@ -4,7 +4,6 @@
 //   quota.mjs after <stream>            keeps the usage; prints "quota" if the session ended for lack of it
 //   quota.mjs before                    near the limit and near the renewal, waits for it
 //   quota.mjs recover <stream> <model>  returns when there is quota again; fails if it is not worth waiting
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -12,47 +11,15 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, toMs } from './config.mjs';
 import { dateOf, timeOf } from './messages.mjs';
 import { notify } from './notifications.mjs';
+import { providerOf } from './providers/index.mjs';
 import { setWaiting } from './runs.mjs';
 
 const USAGE_FILE = '.ralph/limits.json';
-const RATE_LIMITED = 429;
 const TRIES = 5;
 const NEAR_RENEWAL_MS = 30 * 60_000;
-const PROBE_TIMEOUT_MS = 120_000;
 const POLL_MS = 1000;
 // The clock of the server may be a little behind. The tests shorten it.
 const RETRY_MS = Number(process.env.RALPH_QUOTA_RETRY ?? 60) * 1000;
-
-/** The last limits and the result of a session, from the events of Claude Code. */
-export function readSession(text) {
-  let limits = null;
-  let result = null;
-  for (const line of text.split('\n')) {
-    if (!line.includes('"rate_limit_event"') && !line.includes('"result"')) continue;
-    let event = null;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      // Cut when the session was stopped.
-    }
-    if (event?.type === 'rate_limit_event') limits = event.rate_limit_info ?? limits;
-    if (event?.type === 'result') result = event;
-  }
-  const isRejected = limits?.status === 'rejected';
-  const windows = Object.entries(limits?.unifiedWindows ?? {}).filter(([, { status }]) => status === 'rejected');
-  if (windows.length === 0 && isRejected) windows.push([limits.rateLimitType ?? '', limits]);
-  const renewals = windows.map(([, { resetsAt }]) => resetsAt).filter(Number.isFinite);
-  const fiveHour = limits?.unifiedWindows?.five_hour ?? (limits?.rateLimitType === 'five_hour' ? limits : null);
-  return {
-    isQuota: Boolean(result?.is_error) && (result.api_error_status === RATE_LIMITED || isRejected),
-    isWeekly: windows.some(([name]) => name.startsWith('seven_day')),
-    // All of them have to be back.
-    until: renewals.length > 0 ? Math.max(...renewals) * 1000 : null,
-    usage: fiveHour ? { utilization: fiveHour.utilization ?? null, until: fiveHour.resetsAt * 1000 } : null,
-    error: result?.is_error ? String(result.result ?? '') : null,
-    hasAnswer: Boolean(result) && !result.is_error,
-  };
-}
 
 /** By the clock: a suspended computer does not make the wait longer. */
 async function waitUntil(target) {
@@ -62,25 +29,11 @@ async function waitUntil(target) {
   setWaiting(runId, null);
 }
 
-/** The smallest call there is, on the model of the step: each one may have its own limit. */
-export function probe(model) {
-  const { stdout, stderr, error } = spawnSync(
-    process.env.RALPH_AGENT_CMD || 'claude',
-    [
-      ...['-p', 'Responda apenas: ok', '--model', model, '--output-format', 'stream-json', '--verbose'],
-      ...['--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence'],
-      ...['--system-prompt', 'Responda apenas: ok'],
-    ],
-    { encoding: 'utf8', timeout: PROBE_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  const session = readSession(stdout ?? '');
-  return { ...session, error: session.error ?? (error?.message || stderr?.trim() || 'sem resposta') };
-}
-
 const weeklyError = ({ until }) =>
   new Error(`limite semanal atingido.${until ? ` A cota volta em ${dateOf(until)}.` : ''} Está tudo salvo: rode de novo depois disso.`);
 
 async function recover(stream, model) {
+  const { readSession, probe } = providerOf();
   const { maxWait } = loadConfig().onQuota;
   const limit = Date.now() + toMs(maxWait);
   let last = readSession(readFileSync(stream, 'utf8'));
@@ -114,7 +67,7 @@ async function waitNearLimit() {
 }
 
 function keepUsage(stream) {
-  const { usage, isQuota } = readSession(readFileSync(stream, 'utf8'));
+  const { usage, isQuota } = providerOf().readSession(readFileSync(stream, 'utf8'));
   if (usage) writeFileSync(USAGE_FILE, JSON.stringify(usage));
   if (isQuota) console.log('quota');
 }

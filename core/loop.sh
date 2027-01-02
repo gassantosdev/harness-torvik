@@ -12,7 +12,7 @@
 # set in the shell wins over the file.
 #
 # Environment:
-#   RALPH_AGENT_CMD     agent command (default: claude; the harness tests use a fake one)
+#   RALPH_AGENT_CMD     agent command, in place of the one of the provider (the harness tests use a fake one)
 #   RALPH_MODEL         model that implements
 #   RALPH_REVIEW_MODEL  model that reviews
 #   RALPH_MAX_ATTEMPTS  attempts per phase
@@ -39,7 +39,6 @@ SELF=$(realpath "${BASH_SOURCE[0]}")
 # The installation, outside the project the loop works on.
 HARNESS=$(dirname "$(dirname "$SELF")")
 
-AGENT_CMD=${RALPH_AGENT_CMD:-claude}
 FEEDBACK_LINES=80
 COSTS_TOOL=$HARNESS/core/costs.mjs
 DOCUMENT_TOOL=$HARNESS/core/document.mjs
@@ -47,6 +46,7 @@ DELIVERY_TOOL=$HARNESS/core/delivery.mjs
 HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
+SESSION_TOOL=$HARNESS/core/agent-session.mjs
 QUOTA_TOOL=$HARNESS/core/quota.mjs
 NOTIFICATION_TOOL=$HARNESS/core/notifications.mjs
 WEBHOOK_TOOL=$HARNESS/core/webhook.mjs
@@ -211,12 +211,14 @@ doc_file() {
   if [[ -f $DOC ]]; then printf '%s\n' "$DOC"; else archived_doc; fi
 }
 
-for tool in git jq node timeout sha256sum "$AGENT_CMD"; do
+for tool in git jq node timeout sha256sum; do
   command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
 done
 
 config=$(node "$CONFIG_TOOL" all) || fatal "a configuração do projeto não pôde ser usada."
 while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env[]' <<<"$config")
+AGENT_CMD=$(node "$SESSION_TOOL" --binary) || fatal "o provedor do agente não pôde ser usado."
+command -v "$AGENT_CMD" >/dev/null || die "comando não encontrado: $AGENT_CMD"
 MODEL=$RALPH_MODEL
 REVIEW_MODEL=$RALPH_REVIEW_MODEL
 MAX_ATTEMPTS=$RALPH_MAX_ATTEMPTS
@@ -386,8 +388,7 @@ log "Branch: $branch."
 # Passed inline: the project keeps its own .claude, and no copy of these rules
 # stays where the agent could change it.
 rules=$(node "$RULES_TOOL" all) || die "não consegui ler as regras do harness."
-RULES_SETTINGS=$(jq -c .settings <<<"$rules")
-RULES_AGENTS=$(jq -c .agents <<<"$rules")
+SESSION_RULES=$(jq -c '{settings, agents}' <<<"$rules")
 RULES_PROMPT=$(jq -r .prompt <<<"$rules")
 PHASE_CHECKS=$(jq -c .checks <<<"$rules")
 FINAL_CHECKS=$(jq -c .finalChecks <<<"$rules")
@@ -651,17 +652,14 @@ wait_if_paused() {
 # What run_session returns when the quota ended.
 NO_QUOTA=9
 
-# run_session <output> <role> <attempt> <prompt> [extra claude arguments...]
+# run_session <output> <role> <attempt> <prompt> <model> [command this phase may also run...]
 run_session() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks='' before after outcome=pass
-  local -a budget=()
-  shift 4
+  local out=$1 role=$2 attempt=$3 prompt=$4 model=$5 status stream started left='' checks='' before after outcome=pass
+  shift 5
   # For the Stop hook. The reviewer changes nothing: it has nothing to check.
   [[ $role != implement ]] || checks=$PHASE_CHECKS
   if [[ -n $MAX_COST ]]; then
     left=$(remaining_budget) || fatal "o teto de custo de US\$ $MAX_COST foi atingido."
-    # Claude Code also stops the session itself when it reaches the limit.
-    budget=(--max-budget-usd "$left")
   fi
   stream=${out%.json}.stream.jsonl
   : >"$stream"
@@ -671,15 +669,8 @@ run_session() {
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
   RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks RALPH_FINAL_CHECKS=$FINAL_CHECKS \
-    ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
-    timeout "$TIMEOUT" "$AGENT_CMD" -p "$prompt" \
-    --output-format stream-json --verbose \
-    --permission-mode dontAsk \
-    --setting-sources project,local \
-    --strict-mcp-config \
-    --settings "$RULES_SETTINGS" --agents "$RULES_AGENTS" \
-    ${budget[@]+"${budget[@]}"} \
-    "$@" </dev/null >"$stream" 2>"$out.err" &
+    TORVIK_RULES=$SESSION_RULES \
+    timeout "$TIMEOUT" node "$SESSION_TOOL" "$role" "$model" "$left" "$prompt" "$@" </dev/null >"$stream" 2>"$out.err" &
   AGENT_PID=$!
   node "$AGENT_TOOL" record "$AGENT_PID"
   wait "$AGENT_PID"
@@ -725,7 +716,7 @@ run_agent() {
   while :; do
     wait_quota before || log "aviso: não consegui conferir o uso da cota."
     code=0
-    run_session "$out" "$role" "$attempt" "$prompt" "$@" || code=$?
+    run_session "$out" "$role" "$attempt" "$prompt" "$model" "$@" || code=$?
     ((code == NO_QUOTA)) || return 0
     # The wait is long: the computer may be turned off.
     save_work
@@ -887,7 +878,7 @@ Tarefas a confirmar. Foram dadas como prontas, mas a fase não foi aprovada. Con
 $unconfirmed"
 
   result=$RUN_DIR/fase-$n-tentativa-$attempt.json
-  run_agent "$result" implement "$attempt" "$prompt" --model "$MODEL" ${allowed[@]+--allowedTools "${allowed[@]}"}
+  run_agent "$result" implement "$attempt" "$prompt" ${allowed[@]+"${allowed[@]}"}
   jq -r '.result // empty' "$result" >"$RUN_DIR/fase-$n-relatorio.md"
   if grep -q '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md"; then
     die "fase $n bloqueada: $(grep -m1 '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md")"
@@ -930,10 +921,10 @@ run_phase() {
   DEPS=$(listed_deps "$n" aprovadas)
   REMOVABLE=$(listed_deps "$n" removidas)
   allowed=()
-  [[ -z $DEPS ]] || allowed+=('Bash(npm install:*)')
-  [[ -z $REMOVABLE ]] || allowed+=('Bash(npm uninstall:*)')
+  [[ -z $DEPS ]] || allowed+=('npm install')
+  [[ -z $REMOVABLE ]] || allowed+=('npm uninstall')
   while read -r command; do
-    [[ -z $command ]] || allowed+=("Bash($command:*)")
+    [[ -z $command ]] || allowed+=("$command")
   done <<<"$(approved_evals "$n")"
 
   if [[ $n == "$NEXT_PHASE" && -n $(resume_field step) ]]; then
@@ -1000,7 +991,7 @@ run_phase() {
       log "Fase $n: revisando."
       result=$RUN_DIR/fase-$n-revisao-$attempt.json
       check_event "$n" revisor run
-      run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
+      run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")"
       check_guards
       verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
       if [[ $verdict != APROVADO ]]; then

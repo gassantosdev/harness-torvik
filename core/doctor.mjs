@@ -1,8 +1,7 @@
 // `tvk doctor`: what would stop a run, found before it spends quota. Never
-// calls Claude and never shows the value of a variable.
+// calls the agent and never shows the value of a variable.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +11,7 @@ import { loadConfig, toEnvironment } from './config.mjs';
 import { detectProject } from './detect.mjs';
 import { findRemote } from './local-env.mjs';
 import { blocker, checkDocker, checkDocuments, checkExample, checkGithub, note, printFindings, usesDocker } from './pending.mjs';
+import { providerOf } from './providers/index.mjs';
 import { listRecipients } from './recipients.mjs';
 import { isDisabled, KEY_VARIABLE, notificationWarning, URL_VARIABLE } from './webhook.mjs';
 
@@ -28,7 +28,7 @@ const succeeds = (command, args, root) => spawnSync(command, args, { cwd: root, 
 const hasTool = (tool) => succeeds('bash', ['-c', 'command -v "$1"', 'bash', tool]);
 
 function checkTools({ config }) {
-  const agent = process.env.RALPH_AGENT_CMD || 'claude';
+  const agent = providerOf().binary();
   const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', agent, ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
   return needed
     .filter((tool) => !hasTool(tool))
@@ -108,19 +108,9 @@ function checkEnvironment({ root, config, detected }) {
   ];
 }
 
-function isTrusted(root) {
-  const { projects = {} } = readJson(path.join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json')) ?? {};
-  for (let folder = root; ; folder = path.dirname(folder)) {
-    if (projects[folder]?.hasTrustDialogAccepted) return true;
-    if (folder === path.dirname(folder)) return false;
-  }
-}
-
-function checkTrust({ root }) {
-  if (isTrusted(root)) return [];
-  const hasAllow = projectSettings(root).some(([, { allow = [] }]) => allow.length > 0);
-  const effect = hasAllow ? ' As permissões do .claude do projeto não vão valer.' : '';
-  return [note(`A pasta não é confiável no Claude Code.${effect} Abra \`claude\` nela uma vez e aceite.`)];
+function checkProvider({ root }) {
+  const hasProjectAllow = projectSettings(root).some(([, { allow = [] }]) => allow.length > 0);
+  return providerOf().diagnose({ root, hasProjectAllow }).map(note);
 }
 
 function checkArchitecture({ root, config }) {
@@ -153,7 +143,7 @@ function checkLeftovers({ root }) {
   });
 }
 
-const CHECKS = [checkTools, checkGit, checkGithub, checkDocker, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkLeftovers, checkDocuments, checkExample];
+const CHECKS = [checkTools, checkGit, checkGithub, checkDocker, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkProvider, checkNotifications, checkLeftovers, checkDocuments, checkExample];
 
 /** A file without permission stops one check, and the others still report. */
 function runCheck(check, context) {
