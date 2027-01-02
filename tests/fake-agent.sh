@@ -138,7 +138,7 @@ case $FAKE_MODE in
     exit 1
     ;;
 esac
-echo x >>feature.spec.ts
+echo x >>"${FAKE_TEST:-feature.spec.ts}"
 # Like the real stream: actions first, the result last.
 echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"text","text":"RALPH-TASK 1.1 START\nRALPH-TASK 1.1 DONE"}]}}'
 echo '{"type":"result","is_error":false,"result":"pronto","total_cost_usd":0.5}'

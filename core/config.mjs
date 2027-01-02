@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { findErrors } from './config-schema.mjs';
+import { DEFAULT_PROVIDER, providerOf } from './providers/index.mjs';
 
 export const CONFIG_FILE = 'torvik.config.json';
 const VERSION = 1;
@@ -21,7 +22,10 @@ export const DEFAULTS = {
   tasks: { source: 'files', roadmap: 'docs/specs/roadmap.md' },
   git: { base: 'main', branch: 'feat/{feature}', openPr: false, visible: true },
   setup: [],
+  provider: DEFAULT_PROVIDER,
+  // Only of Claude Code, as before there was a choice. `providers` is for any of them.
   models: { implement: 'sonnet', review: 'opus' },
+  providers: {},
   limits: { attempts: 3, timeout: '30m', maxCostUsd: null },
   onFailure: { countdown: '5m', maxFailedInRow: 2 },
   onQuota: { maxWait: '5h', pauseAt: 0.95 },
@@ -80,24 +84,46 @@ export function loadConfig(directory = process.cwd()) {
   return parseConfig(text);
 }
 
+/** Model and effort of a role. A model of one provider never reaches another. */
+function choiceOf(config, { id, defaults }, role) {
+  const chosen = config.providers[id]?.[role] ?? {};
+  const model = chosen.model ?? (id === DEFAULT_PROVIDER ? config.models[role] : defaults[role].model);
+  return { model, effort: chosen.effort ?? effortFor(model, defaults[role]) };
+}
+
+/** The effort of the default model may not exist in another one. */
+const effortFor = (model, usual) => (model === usual.model ? usual.effort : '');
+
+/** What each role uses, with the variables of the shell first. */
+function modelsOf(config, provider, env) {
+  const pick = (role, modelName, effortName) => {
+    const choice = choiceOf(config, provider, role);
+    const model = env[modelName] || choice.model;
+    if (!provider.acceptsModel(model)) throw new Error(`O modelo "${model}" não existe no ${provider.label}. Corrija ${env[modelName] ? modelName : `providers.${provider.id}.${role}.model`}.`);
+    return { [modelName]: model, [effortName]: env[effortName] ?? (model === choice.model ? choice.effort : effortFor(model, provider.defaults[role])) };
+  };
+  return { ...pick('implement', 'RALPH_MODEL', 'RALPH_EFFORT'), ...pick('review', 'RALPH_REVIEW_MODEL', 'RALPH_REVIEW_EFFORT') };
+}
+
 /** The variables of the run. One set in the shell wins over the file. */
 export function toEnvironment(config, env = process.env) {
+  const provider = providerOf(env.RALPH_PROVIDER || config.provider);
   const fromFile = {
     RALPH_ROADMAP: config.tasks.roadmap,
     RALPH_BASE_BRANCH: config.git.base,
     RALPH_BRANCH_FORMAT: config.git.branch,
     RALPH_OPEN_PR: config.git.openPr ? '1' : '0',
-    RALPH_MODEL: config.models.implement,
-    RALPH_REVIEW_MODEL: config.models.review,
     RALPH_MAX_ATTEMPTS: String(config.limits.attempts),
     RALPH_TIMEOUT: config.limits.timeout,
     RALPH_MAX_COST: String(config.limits.maxCostUsd ?? ''),
   };
   // An empty cost is a choice: no limit.
   const isSet = (name) => (name === 'RALPH_MAX_COST' ? env[name] !== undefined : env[name]);
-  return Object.fromEntries(
-    Object.entries(fromFile).map(([name, value]) => [name, isSet(name) ? env[name] : value]),
-  );
+  return {
+    ...Object.fromEntries(Object.entries(fromFile).map(([name, value]) => [name, isSet(name) ? env[name] : value])),
+    RALPH_PROVIDER: provider.id,
+    ...modelsOf(config, provider, env),
+  };
 }
 
 /** Loads the file of the current project into the environment of this process. */

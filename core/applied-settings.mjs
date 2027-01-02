@@ -2,7 +2,7 @@
 // applied. With an error it waits for the first `tvk doctor` without one.
 import { architecturesOf } from './architectures.mjs';
 import { PRESETS } from './config-questions.mjs';
-import { loadConfig } from './config.mjs';
+import { loadConfig, toEnvironment } from './config.mjs';
 import { database, transaction } from './database.mjs';
 import { projectNameOf } from './names.mjs';
 import { deliverPending, eventOutsideRun, keep } from './notifications.mjs';
@@ -36,11 +36,12 @@ const channelsOf = (recipients) =>
 
 /** The value of each line. What was not configured is empty. */
 export function describeSettings(config, recipients) {
-  const { preset, architecture, checks, models, limits, onFailure, onQuota, git } = config;
+  const { preset, architecture, checks, limits, onFailure, onQuota, git } = config;
+  const { RALPH_MODEL: implementer, RALPH_REVIEW_MODEL: reviewer } = toEnvironment(config, {});
   return {
     type: joined([labelOf(PRESETS, preset), architecture ? labelOf(architecturesOf(preset), architecture) : 'sem arquitetura definida']),
     checks: checks.map(({ name }) => name).join(', '),
-    models: `${models.implement} implementa · ${models.review} revisa`,
+    models: `${implementer} implementa · ${reviewer} revisa`,
     limits: joined([
       `${limits.attempts} ${limits.attempts === 1 ? 'tentativa' : 'tentativas'}`,
       `${durationText(limits.timeout)} por sessão`,

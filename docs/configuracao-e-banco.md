@@ -21,7 +21,14 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
     { "name": "testes", "run": "npm test" },
     { "name": "e2e", "run": "npm run test:e2e", "when": "last-phase" }
   ],
+  "provider": "claude",
   "models": { "implement": "sonnet", "review": "opus" },
+  "providers": {
+    "agy": {
+      "implement": { "model": "gemini-4-neon", "effort": "medium" },
+      "review": { "model": "gemini-4-neon", "effort": "xhigh" }
+    }
+  },
   "limits": { "attempts": 3, "timeout": "30m", "maxCostUsd": null },
   "onFailure": { "countdown": "5m", "maxFailedInRow": 2 },
   "onQuota": { "maxWait": "5h", "pauseAt": 0.95 },
@@ -38,9 +45,12 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `architecture` | Regras que o agente segue e o revisor cobra: `use-cases`, `ports-and-adapters` e `nest-modules` (NestJS), `feature-folders` e `layers` (Next.js e React com Vite), ou um documento `.md` do projeto. Sem ela, vale o que o código já faz |
 | `personalData` | `true` acrescenta as regras de dados pessoais |
 | `git.branch` | Nome da branch de cada funcionalidade; `{feature}` é o nome do documento de fases. Não troque com uma funcionalidade em andamento: a branch antiga não seria encontrada |
-| `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
+| `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`, e também `GEMINI.md` e as pastas do `agy`, se o projeto ainda não os versiona; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
 | `setup` | Comandos que rodam antes do loop, na ordem. Num roadmap, rodam a cada funcionalidade: precisam poder repetir. Se um falhar ou alterar arquivos do projeto, o loop para |
 | `checks` | Checagens, na ordem. Com `paths`, a checagem só roda se algo mudou neles, como `["web"]`. Com `"when": "last-phase"`, só na última fase, uma vez, depois da aprovação do revisor. O agente recebe permissão para rodar cada uma, mas, das de última fase, só com os arquivos escolhidos: a rodada inteira é bloqueada. As de toda fase também rodam quando o agente termina, para ele corrigir antes da conferência. O revisor recebe a lista do que já passou, do que não rodou e do que roda depois dele, e não repete a primeira. Só roda o que está na lista: se o projeto tem `test:e2e` fora dela, o loop avisa |
+| `provider` | Agente que executa: `claude` (Claude Code, o padrão) ou `agy` (Antigravity CLI) |
+| `models` | Modelos do Claude Code. Não valem para o `agy` |
+| `providers` | Opcional. Modelo (`model`) e esforço (`effort`: `low`, `medium`, `high`, `xhigh` ou `max`) de cada agente, por papel. Vence `models`. O que faltar usa o padrão do agente, que no `agy` é o do exemplo. Ao trocar só o modelo, o esforço padrão não é enviado, porque o outro modelo pode não aceitá-lo |
 | `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
 | `onQuota` | Espera máxima e uso a partir do qual o harness se antecipa |
 | `protect` | Caminhos e comandos proibidos, e variáveis que chegam vazias ao agente |
@@ -75,7 +85,8 @@ Regras de leitura:
 - Obrigatórios: `version`, `projectId`, `preset` e `checks`, que pode ser uma lista vazia. Os outros usam os valores do exemplo; `architecture`, `setup` e `protect` começam vazios.
 - Campo desconhecido é erro, para um nome digitado errado não ser ignorado.
 - Todos os erros aparecem juntos. Se a versão for desconhecida, só ela é informada.
-- Uma variável `RALPH_*` definida no terminal vence o arquivo, só naquela execução.
+- Uma variável `RALPH_*` definida no terminal vence o arquivo, só naquela execução. Para o agente: `RALPH_PROVIDER`, `RALPH_MODEL`, `RALPH_REVIEW_MODEL`, `RALPH_EFFORT` e `RALPH_REVIEW_EFFORT`. O `--provider` vence todas.
+- Um nome curto do Claude, como `opus`, é recusado no `agy`, venha de onde vier.
 
 ## Perguntas do init
 
@@ -97,7 +108,7 @@ O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que 
 | Tarefas | Onde fica o roadmap? |
 | Git | Branch base? Formato da branch? Abre PR? O harness aparece no Git? |
 | Qualidade | Quais checagens? |
-| Execução | Modelos? Tentativas? Tempo e custo máximos? |
+| Execução | Agente? Modelos? Tentativas? Tempo e custo máximos? |
 | Falha | Tempo da contagem? Quanto esperar pela cota? |
 | Ambiente | O que subir antes? Quais variáveis apontam para produção? |
 | Proteção | Quais pastas e comandos são proibidos? |
@@ -125,7 +136,7 @@ Um projeto pode usar mais de uma plataforma. No Telegram e no WhatsApp, separe o
 | `tasks` | Tarefas de cada fase: pendente, a confirmar ou pronta |
 | `runs` | Cada execução: início, fim e resultado |
 | `attempts` | Número, motivo da reprovação, orientação do usuário, referência do código incompleto e etapa em que continua |
-| `steps` | Implementação, checagens e revisão: resultado, custo, duração e sessão |
+| `steps` | Implementação, checagens e revisão: resultado, agente, custo ou tokens, duração e sessão |
 | `events` | Avisos enviados e pendentes |
 | `deliveries` | Resultado de cada aviso por destinatário: entregue, dispensado ao religar, ou a causa da falha |
 

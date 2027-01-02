@@ -7,11 +7,16 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { AGENT_DIRS, AGENT_DOCS } from './agent-files.mjs';
 import { CONFIG_FILE, loadConfig } from './config.mjs';
 
 /** Logs and costs of this machine: never in a commit. */
 const ALWAYS_LOCAL = ['/.ralph/'];
 const HARNESS_FILES = ['/.harness/', '/.claude/', '/CLAUDE.md', '/AGENTS.md', `/${CONFIG_FILE}`];
+/** Of the other agents. The project may already have them in Git, for its own use. */
+const OTHER_AGENT_FILES = [...AGENT_DIRS.map((folder) => `/${folder}/`), ...AGENT_DOCS.map((file) => `/${file}`)].filter(
+  (entry) => !HARNESS_FILES.includes(entry),
+);
 const MAX_LISTED = 3;
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -30,6 +35,8 @@ export function isolate({ git: { visible } }) {
     const hint = visible ? '' : ' Tire-os do Git ou use git.visible: true.';
     throw new Error(`há arquivos do harness versionados: ${files}.${hint}`);
   }
+
+  if (!visible) local.push(...OTHER_AGENT_FILES.filter((entry) => !trackedIn([entry])));
 
   const file = git('rev-parse', '--git-path', 'info/exclude');
   const text = existsSync(file) ? readFileSync(file, 'utf8') : '';

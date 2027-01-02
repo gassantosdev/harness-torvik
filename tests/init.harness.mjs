@@ -108,7 +108,7 @@ describe('tvk init', () => {
       const answers = [
         'Síndico IA', '2', 'docs/arquitetura.md', 'n', '1,3', '', '', // name to checks, no setup
         'n', '', 'nao existe', 'main', 'feat/x', 'tarefa/{feature}', 's', // Git
-        'haiku', 'sonnet', '0', '4', '45m', '7.5', // models and limits
+        '1', 'haiku', 'sonnet', '0', '4', '45m', '7.5', // agent, models and limits
         '10m', '3', '1h', // failure and quota
         '', 'STRIPE_KEY', '', 'infra', '', 'vercel', '', // protection
         's',
@@ -127,6 +127,7 @@ describe('tvk init', () => {
         setup: [],
         git: { visible: false, base: 'main', branch: 'tarefa/{feature}', openPr: true },
         tasks: { roadmap: '.harness/specs/roadmap.md' },
+        provider: 'claude',
         models: { implement: 'haiku', review: 'sonnet' },
         limits: { attempts: 4, timeout: '45m', maxCostUsd: 7.5 },
         onFailure: { countdown: '10m', maxFailedInRow: 3 },

@@ -1,8 +1,7 @@
 // `tvk doctor`: what would stop a run, found before it spends quota. Never
-// calls Claude and never shows the value of a variable.
+// calls the agent and never shows the value of a variable.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,10 +11,9 @@ import { loadConfig, toEnvironment } from './config.mjs';
 import { detectProject } from './detect.mjs';
 import { findRemote } from './local-env.mjs';
 import { blocker, checkDocker, checkDocuments, checkExample, checkGithub, note, printFindings, usesDocker } from './pending.mjs';
+import { providerOf } from './providers/index.mjs';
 import { listRecipients } from './recipients.mjs';
 import { isDisabled, KEY_VARIABLE, notificationWarning, URL_VARIABLE } from './webhook.mjs';
-
-const HOOK = path.resolve(import.meta.dirname, '../claude/hooks/pre-tool-use.mjs');
 
 const readJson = (file) => {
   try {
@@ -27,9 +25,8 @@ const readJson = (file) => {
 const succeeds = (command, args, root) => spawnSync(command, args, { cwd: root, stdio: 'ignore' }).status === 0;
 const hasTool = (tool) => succeeds('bash', ['-c', 'command -v "$1"', 'bash', tool]);
 
-function checkTools({ config }) {
-  const agent = process.env.RALPH_AGENT_CMD || 'claude';
-  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', agent, ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
+function checkTools({ config, provider }) {
+  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', provider.binary(), ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
   return needed
     .filter((tool) => !hasTool(tool))
     .map((tool) => blocker(`Ferramenta ausente: ${tool}. Instale antes de rodar.`));
@@ -43,44 +40,14 @@ function checkGit({ root, config }) {
   return [];
 }
 
-/** "Bash(npm run lint:*)" → does it cover this command? */
-function covers(rule, command) {
-  const pattern = rule.match(/^Bash(?:\((.*)\))?$/);
-  if (!pattern) return false;
-  const text = pattern[1] ?? '*';
-  const prefix = text.replace(/:\*$/, '*');
-  const expression = prefix.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-  return new RegExp(`^${expression}$`).test(command) || (text.endsWith(':*') && command === text.slice(0, -2));
-}
-
-const projectSettings = (root) =>
-  ['settings.json', 'settings.local.json'].map((name) => [
-    `.claude/${name}`,
-    readJson(path.join(root, '.claude', name))?.permissions ?? {},
-  ]);
-
-/** The same hook that watches the agent, asked about each check. */
-function hookReason(root, command, protect) {
-  const { status, stderr } = spawnSync(process.execPath, [HOOK], {
-    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
-    encoding: 'utf8',
-    env: { ...process.env, RALPH_LOOP: '1', CLAUDE_PROJECT_DIR: root, RALPH_PROTECT: JSON.stringify(protect) },
-  });
-  return status === 0 ? null : stderr.trim();
-}
-
-function checkCommands({ root, config }) {
+function checkCommands({ root, config, provider }) {
   const { scripts = {} } = readJson(path.join(root, 'package.json')) ?? {};
-  const settings = projectSettings(root);
   return config.checks.flatMap(({ name, run }) => {
-    const reason = hookReason(root, run, config.protect);
-    const denied = settings.find(([, { deny = [] }]) => deny.some((rule) => covers(rule, run)));
     const missing = [...run.matchAll(/(?:^|&&|;)\s*npm (?:run ([\w:.-]+)|(test)\b)/g)]
       .map(([, script, test]) => script ?? test)
       .filter((script) => !scripts[script]);
     return [
-      ...(reason ? [blocker(`A checagem ${name} é um comando negado ao agente: ${run}. ${reason}`)] : []),
-      ...(denied ? [blocker(`A checagem ${name} é um comando negado em ${denied[0]}: ${run}.`)] : []),
+      ...provider.refusals(run, { root, protect: config.protect }).map((text) => blocker(`A checagem ${name} é um comando negado ${text}`)),
       ...missing.map((script) => blocker(`A checagem ${name} usa o script ${script}, que não existe no package.json.`)),
     ];
   });
@@ -108,20 +75,7 @@ function checkEnvironment({ root, config, detected }) {
   ];
 }
 
-function isTrusted(root) {
-  const { projects = {} } = readJson(path.join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json')) ?? {};
-  for (let folder = root; ; folder = path.dirname(folder)) {
-    if (projects[folder]?.hasTrustDialogAccepted) return true;
-    if (folder === path.dirname(folder)) return false;
-  }
-}
-
-function checkTrust({ root }) {
-  if (isTrusted(root)) return [];
-  const hasAllow = projectSettings(root).some(([, { allow = [] }]) => allow.length > 0);
-  const effect = hasAllow ? ' As permissões do .claude do projeto não vão valer.' : '';
-  return [note(`A pasta não é confiável no Claude Code.${effect} Abra \`claude\` nela uma vez e aceite.`)];
-}
+const checkProvider = ({ root, config, provider }) => provider.diagnose({ root, config }).map(note);
 
 function checkArchitecture({ root, config }) {
   try {
@@ -153,7 +107,7 @@ function checkLeftovers({ root }) {
   });
 }
 
-const CHECKS = [checkTools, checkGit, checkGithub, checkDocker, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkTrust, checkNotifications, checkLeftovers, checkDocuments, checkExample];
+const CHECKS = [checkTools, checkGit, checkGithub, checkDocker, checkArchitecture, checkCommands, checkChecks, checkEnvironment, checkProvider, checkNotifications, checkLeftovers, checkDocuments, checkExample];
 
 /** A file without permission stops one check, and the others still report. */
 function runCheck(check, context) {
@@ -175,7 +129,7 @@ function contextOf(root, { document, openPr = false, env = {} }) {
     branch: settings.RALPH_BRANCH_FORMAT,
     openPr: openPr || settings.RALPH_OPEN_PR === '1',
   };
-  return { root, config: { ...config, git }, detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
+  return { root, config: { ...config, git }, provider: providerOf(settings.RALPH_PROVIDER), detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
 }
 
 /** From the root of the project. `options` are the ones of the run, when there is one. */

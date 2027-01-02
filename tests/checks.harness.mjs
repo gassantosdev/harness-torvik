@@ -183,3 +183,13 @@ it('config.mjs recusa um pedido desconhecido', () =>
     () => execFileSync('node', [path.join(ROOT, 'core/config.mjs'), 'x'], { stdio: 'pipe' }),
     /uso: config\.mjs/,
   ));
+
+describe('teste que comprova a fase', () => {
+  for (const [file, isTest] of [['soma.test.js', true], ['soma.spec.mjs', true], ['Soma.test.jsx', true], ['soma.js', false]])
+    it(`${file} ${isTest ? 'vale' : 'não vale'}`, () =>
+      withRepository(phases(), (repository) => {
+        const { code, output } = repository.loop({ FAKE_TEST: file, RALPH_MAX_ATTEMPTS: '1' });
+        assert.equal(code, isTest ? 0 : 1, output);
+        assert.equal(/sem teste/.test(output), !isTest, output);
+      }));
+});

@@ -127,7 +127,7 @@ async function main() {
 
   const skills = suggestSkills(config.preset, detected.skills);
   if (skills.length > 0)
-    console.log(`Skills suas que combinam com o projeto: ${skills.join(', ')}.\nPara o agente usar, copie de ~/.claude/skills para .claude/skills.\n`);
+    console.log(`Skills suas que combinam com o projeto: ${skills.join(', ')}.\nPara o Claude Code usar, copie de ~/.claude/skills para .claude/skills.\n`);
   await offerNotifications(terminal);
   await reportSettings(root, printReport(root), { isNew: true });
   console.log('\nPróximo passo:');

@@ -2,6 +2,7 @@
 // `tvk config` changes one at a time.
 import { architecturesOf } from './architectures.mjs';
 import { DEFAULTS, readErrors } from './config.mjs';
+import { PROVIDERS } from './providers/index.mjs';
 import { explain } from './question-help.mjs';
 import { isYes, isYesNo } from './terminal.mjs';
 
@@ -158,8 +159,9 @@ export const QUESTIONS = [
   { where: ['git', 'base'], name: 'Branch base', label: 'Qual é a branch base?', kind: 'text', finding: 'base', suggest: ({ base, sources }) => (sources.base.length > 0 ? base : undefined) },
   { where: ['git', 'branch'], name: 'Formato da branch', label: 'Formato da branch de cada funcionalidade', kind: 'text' },
   { where: ['git', 'openPr'], name: 'Abrir PR', label: 'Fazer push e abrir PR no fim?', kind: 'yesNo' },
-  { where: ['models', 'implement'], name: 'Modelo que implementa', label: 'Modelo que implementa', kind: 'text' },
-  { where: ['models', 'review'], name: 'Modelo que revisa', label: 'Modelo que revisa', kind: 'text' },
+  { where: ['provider'], name: 'Agente', label: 'Qual agente executa as fases?', kind: 'choice', options: () => Object.values(PROVIDERS).map(({ id, label }) => [id, label]) },
+  { where: ['models', 'implement'], name: 'Claude que implementa', label: 'Modelo do Claude Code que implementa', kind: 'text' },
+  { where: ['models', 'review'], name: 'Claude que revisa', label: 'Modelo do Claude Code que revisa', kind: 'text' },
   { where: ['limits', 'attempts'], name: 'Tentativas por fase', label: 'Tentativas por fase', kind: 'text', parse: Number },
   { where: ['limits', 'timeout'], name: 'Limite de cada sessão', label: 'Limite de cada sessão (ex.: 30m, 1h)', kind: 'text' },
   { where: ['limits', 'maxCostUsd'], name: 'Teto de custo (US$)', label: 'Teto de custo de cada execução, em US$', kind: 'optional', parse: Number },

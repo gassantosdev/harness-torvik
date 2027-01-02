@@ -32,6 +32,16 @@ describe('isolamento', () => {
       assert.ok(output.includes('arquivos do harness versionados'), output);
       assert.equal(repository.agentRuns(), 0);
     }));
+  it('arquivos do agy: locais quando o projeto não os versiona, e aceitos quando sim', () =>
+    withRepository({ ...phases(), 'torvik.config.json': LOCAL, '.agents/rules/time.md': 'regra' }, (repository) => {
+      // As in a project that hides the harness.
+      repository.git('rm', '-rq', '--cached', '.claude', '.harness', 'torvik.config.json', '--ignore-unmatch');
+      repository.git('commit', '-qm', 'local');
+      const { code, output } = repository.loop();
+      assert.equal(code, 0, output);
+      const excluded = repository.read('.git/info/exclude').split('\n');
+      assert.ok(excluded.includes('/GEMINI.md') && !excluded.includes('/.agents/'), excluded.join());
+    }));
   it('a descrição do PR não cita o harness nem o custo', () =>
     check('pass', {
       ...DONE,

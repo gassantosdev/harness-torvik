@@ -26,7 +26,7 @@ O pedido informa o documento de fases e o número da fase. Se faltar um dos dois
 - um critério ou caso de recusa não foi atendido ou não tem teste (salvo exceção aprovada no documento de fases);
 - o teste passaria mesmo sem a funcionalidade. Numa atualização de versão, o teste de comportamento já passa antes: reprove só se ele não exercitar o que a lib sustenta;
 - o pedido original pede algo que os critérios da fase deveriam cobrir e o código não faz;
-- a mudança quebra uma regra de segurança, uma proibição ou algo que não pode quebrar, segundo as instruções do projeto: `CLAUDE.md`, `AGENTS.md` e os arquivos que eles importam;
+- a mudança quebra uma regra de segurança, uma proibição ou algo que não pode quebrar, segundo as instruções do projeto: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` e os arquivos que eles importam;
 - há lib ou versão fora da lista aprovada, ou conflito escondido com `overrides`;
 - a fase deixou uma lib sem uso;
 - código, comentário ou texto versionado cita o harness, as fases ou `.harness/`;

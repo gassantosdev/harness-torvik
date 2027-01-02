@@ -1,6 +1,6 @@
 # Torvik
 
-Harness para o Claude Code: executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
+Harness para o Claude Code e o Antigravity CLI (`agy`): executa um roadmap fase por fase, confere cada entrega e faz um commit por fase. Instalado uma vez na máquina, serve a qualquer projeto por um arquivo de configuração.
 
 **Situação:** em desenvolvimento. As etapas 1 a 5 do [plano](docs/plano-v1.md) estão concluídas. A 6, de avisos, espera a conferência de cada canal.
 
@@ -26,7 +26,7 @@ Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torv
 Funciona com projetos npm: NestJS, Next.js e React com Vite têm regras próprias, e os outros usam as gerais, com o tipo "Outro". Na pasta do projeto, ou numa pasta vazia:
 
 1. `tvk init` lê o projeto, pergunta só o que não descobriu e cria o `torvik.config.json`. Numa pasta vazia, a primeira funcionalidade cria a base do projeto.
-2. `tvk refine` escreve com você o roadmap e as fases, no Claude Code.
+2. `tvk refine` escreve com você o roadmap e as fases, no agente do projeto.
 3. `tvk doctor` aponta o que impediria a execução, sem gastar cota.
 4. Commite os arquivos e rode `tvk run`.
 
@@ -42,9 +42,10 @@ Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de or
 | `tvk init [--full]` | Configura o projeto: lê o que existe e pergunta só o que faltou. Com `--full`, pergunta tudo |
 | `tvk config` | Mostra a configuração e altera uma resposta por vez, inclusive o webhook dos avisos |
 | `tvk notify` | Escolhe quem recebe os avisos deste projeto e envia um teste |
-| `tvk doctor` | Confere se o projeto está pronto para rodar, sem gastar cota |
-| `tvk refine [pedido]` | Abre o Claude Code para escrever com você o roadmap e as fases |
+| `tvk doctor [--provider claude|agy]` | Confere se o projeto está pronto para rodar, sem gastar cota |
+| `tvk refine [pedido] [--provider claude|agy]` | Abre o agente para escrever com você o roadmap e as fases |
 | `tvk run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
+| `tvk run --provider claude|agy` | Escolhe o agente desta execução: Claude Code ou Antigravity CLI. Sem isto, vale o do projeto |
 | `tvk run --restart` | Igual, mas recomeça a fase interrompida em vez de continuar dela |
 | `tvk watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
 | `tvk ps` | Lista o que está rodando em todos os projetos |
@@ -58,6 +59,22 @@ Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de or
 Funcionam de qualquer pasta do projeto. A execução roda em segundo plano, uma por projeto: fechar o painel ou o terminal não a interrompe, mas desligar o computador ou encerrar o WSL, sim. No painel, `[p]` pausa ou continua, `[s]` para a execução e `[q]` fecha só o painel.
 
 Com uma execução ativa no projeto, mesmo pausada, `tvk init` e `tvk config` recusam: mudar a configuração no meio de uma fase pararia o loop. Espere o fim ou use `tvk stop`.
+
+### Agente
+
+O padrão é o Claude Code. Para usar o Antigravity CLI, instale o `agy` e faça `agy login`. Depois, escolha:
+
+- **numa execução:** `tvk run --provider agy`, ou "alterar" no menu;
+- **no projeto:** `"provider": "agy"` no `torvik.config.json`, ou "Agente" no `tvk config`;
+- **no terminal:** `RALPH_PROVIDER=agy`.
+
+| | Claude Code | Antigravity CLI |
+|---|---|---|
+| Implementa | `sonnet` | `gemini-4-neon`, esforço `medium` |
+| Revisa | `opus` | `gemini-4-neon`, esforço `xhigh`, sem alterar arquivos |
+| Custo | Em dólar, estimado | Não informa: aparecem os tokens, e o teto de custo não vale |
+
+Modelos e esforço se trocam em `providers`, na [configuração](docs/configuracao-e-banco.md). As proteções são as mesmas nos dois, e nada é gravado no projeto. Uma fase começada com um agente pode continuar com o outro: o log avisa.
 
 ### Aprovação
 
@@ -125,12 +142,13 @@ Quando a cota de 5 horas acaba, a execução espera a renovação e continua soz
 | Pasta | O que tem |
 |---|---|
 | `bin/` | O comando `tvk` |
-| `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
+| `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao agente. Em `providers/`, o que é de cada agente; em `guards/`, as proteções comuns |
 | `claude/` | Hooks, permissões, agentes, instruções e os modelos do `tvk refine`, carregados de fora do projeto |
+| `agy/` | O hook do Antigravity CLI |
 | `presets/` | Regras e permissões de cada tipo de projeto, arquiteturas e a base para pasta vazia |
-| `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
+| `tests/` | Testes, com um agente falso e com o Claude Code e o `agy` reais sobre uma API falsa |
 
-`npm test` roda tudo sem gastar cota. Rode também quando o Claude Code mudar de versão.
+`npm test` roda tudo sem gastar cota. Rode também quando o Claude Code ou o `agy` mudar de versão.
 
 | Documento | Conteúdo |
 |---|---|

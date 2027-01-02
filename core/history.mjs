@@ -141,18 +141,19 @@ function savePhase(context, { n, status, attempt, spec = null }) {
 
 const openStep = (context, n, kind, name) =>
   context.db
-    .prepare(`INSERT INTO steps (attempt_id, kind, name, status, started_at) VALUES (?, ?, ?, 'running', ?)`)
-    .run(attemptIdOf(context, n), kind, name, Date.now());
+    .prepare(`INSERT INTO steps (attempt_id, kind, name, status, started_at, provider) VALUES (?, ?, ?, 'running', ?, ?)`)
+    .run(attemptIdOf(context, n), kind, name, Date.now(), kind === 'check' ? null : (process.env.RALPH_PROVIDER ?? null));
 
 /** Sets the fields of the last step with this name. */
-function updateStep(context, n, name, { status, usd = null, session = null }) {
+function updateStep(context, n, name, { status, usd = null, tokens = null, session = null }) {
   context.db
     .prepare(
       `UPDATE steps SET status = ?, ended_at = coalesce(ended_at, ?), cost_usd = coalesce(?, cost_usd),
+         tokens = coalesce(?, tokens),
          session_id = coalesce(?, session_id)
        WHERE id = (SELECT max(id) FROM steps WHERE attempt_id = ? AND name = ?)`,
     )
-    .run(status, Date.now(), usd, session, attemptIdOf(context, n), name);
+    .run(status, Date.now(), usd, tokens, session, attemptIdOf(context, n), name);
 }
 
 /** What the main agent says it finished: only the approval confirms it. */
@@ -178,10 +179,11 @@ function saveReportedTasks(context, n, stream) {
 }
 
 /** The end of a session. A review still waits for its verdict. */
-function saveSession(context, { n, role, status, usd, session, file }) {
+function saveSession(context, { n, role, status, usd, tokens, session, file }) {
   updateStep(context, n, role, {
     status: role === 'review' && status === 'pass' ? 'running' : status,
     usd: usd === '' ? null : Number(usd),
+    tokens: tokens ? Number(tokens) : null,
     session: session || null,
   });
   if (role === 'implement') saveReportedTasks(context, n, file);

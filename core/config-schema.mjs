@@ -3,6 +3,7 @@
 import path from 'node:path';
 
 import { isArchitecture } from './architectures.mjs';
+import { PROVIDERS } from './providers/index.mjs';
 
 const TYPE_NAMES = {
   string: 'texto',
@@ -105,6 +106,10 @@ function checksRule(value) {
   });
 }
 
+const roleRule = shape({ model: word, effort: oneOf('low', 'medium', 'high', 'xhigh', 'max') });
+const rolesRule = shape({ implement: roleRule, review: roleRule });
+const providerNames = Object.keys(PROVIDERS);
+
 const REQUIRED = ['version', 'projectId', 'preset', 'checks'];
 const FIELDS = {
   version: count,
@@ -122,7 +127,9 @@ const FIELDS = {
   }),
   setup: listOf(line),
   checks: checksRule,
+  provider: oneOf(...providerNames),
   models: shape({ implement: word, review: word }),
+  providers: shape(Object.fromEntries(providerNames.map((name) => [name, rolesRule]))),
   limits: shape({
     attempts: count,
     timeout: duration,

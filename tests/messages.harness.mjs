@@ -266,6 +266,7 @@ describe('avisos de uma execução', () => {
       assert.equal(code, 0, output);
       const [feature, end] = received(webhook);
       assert.match(lineOf(feature, 'Na funcionalidade'), /US\$ 1,25$/);
+      assert.ok(end, output);
       assert.match(lineOf(end, 'Na execução'), /US\$ 0,75$/);
     });
   });

@@ -6,10 +6,13 @@ import { fileURLToPath } from 'node:url';
 
 import { startAndWatch } from './cli.mjs';
 import { helpText } from './commands.mjs';
-import { applyConfig } from './config.mjs';
+import { applyConfig, loadConfig, toEnvironment } from './config.mjs';
 import { isRoadmap } from './document.mjs';
+import { PROVIDERS } from './providers/index.mjs';
 import { Cancelled, isYes, isYesNo, openTerminal } from './terminal.mjs';
 
+/** Before the configuration fills it. */
+let shell = { ...process.env };
 try {
   applyConfig();
 } catch (error) {
@@ -30,6 +33,13 @@ const isText = (value) =>
 
 // The configuration, or a variable set in the shell, is the default shown.
 const SETTINGS = [
+  {
+    env: 'RALPH_PROVIDER',
+    label: `Agente (${Object.keys(PROVIDERS).join(' ou ')})`,
+    value: process.env.RALPH_PROVIDER,
+    validate: (value) => Object.hasOwn(PROVIDERS, value) || `Responda ${Object.keys(PROVIDERS).join(' ou ')}.`,
+    onChange: suggestModels,
+  },
   {
     env: 'RALPH_MODEL',
     label: 'Modelo que implementa',
@@ -78,6 +88,24 @@ const SETTINGS = [
     validate: isYesNo,
   },
 ];
+
+const MODEL_VARIABLES = ['RALPH_MODEL', 'RALPH_REVIEW_MODEL'];
+const EFFORT_VARIABLES = ['RALPH_EFFORT', 'RALPH_REVIEW_EFFORT'];
+const settingOf = (name) => SETTINGS.find(({ env }) => env === name);
+
+/** The models of one agent do not exist in the other, the ones set in the shell included. */
+function suggestModels(provider) {
+  shell = Object.fromEntries(Object.entries(shell).filter(([name]) => ![...MODEL_VARIABLES, ...EFFORT_VARIABLES].includes(name)));
+  const env = toEnvironment(loadConfig(), { ...shell, RALPH_PROVIDER: provider });
+  for (const name of MODEL_VARIABLES) settingOf(name).value = env[name];
+}
+
+/** The effort that goes with the chosen models. */
+function readEfforts() {
+  const chosen = ['RALPH_PROVIDER', ...MODEL_VARIABLES].map((name) => [name, settingOf(name).value]);
+  const env = toEnvironment(loadConfig(), { ...shell, ...Object.fromEntries(chosen) });
+  return Object.fromEntries(EFFORT_VARIABLES.map((name) => [name, env[name]]));
+}
 
 function cancel() {
   throw new Cancelled('Cancelado.');
@@ -172,7 +200,9 @@ async function main() {
   if (change.toLowerCase() === 'a') {
     console.log('\nEnter mantém o valor entre colchetes.');
     for (const setting of SETTINGS) {
-      setting.value = await ask(setting.label, setting.value, setting.validate);
+      const previous = setting.value;
+      setting.value = await ask(setting.label, previous, setting.validate);
+      if (setting.value !== previous) setting.onChange?.(setting.value);
     }
   }
 
@@ -202,9 +232,10 @@ async function main() {
 
   const value = (key) => SETTINGS.find((setting) => setting.key === key).value;
   const openPr = isYes(value('pr'));
-  const env = Object.fromEntries(
-    SETTINGS.filter((setting) => setting.env).map((setting) => [setting.env, setting.value]),
-  );
+  const env = {
+    ...Object.fromEntries(SETTINGS.filter((setting) => setting.env).map((setting) => [setting.env, setting.value])),
+    ...readEfforts(),
+  };
   return startAndWatch(process.cwd(), path.relative(process.cwd(), path.resolve(document)), {
     openPr,
     env: { ...env, RALPH_OPEN_PR: openPr ? '1' : '0', ...branch.env },

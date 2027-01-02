@@ -12,9 +12,11 @@
 # set in the shell wins over the file.
 #
 # Environment:
-#   RALPH_AGENT_CMD     agent command (default: claude; the harness tests use a fake one)
+#   RALPH_AGENT_CMD     agent command, in place of the one of the provider (the harness tests use a fake one)
+#   RALPH_PROVIDER      the agent: claude or agy
 #   RALPH_MODEL         model that implements
 #   RALPH_REVIEW_MODEL  model that reviews
+#   RALPH_EFFORT, RALPH_REVIEW_EFFORT  reasoning effort of each one (empty: the one of the model)
 #   RALPH_MAX_ATTEMPTS  attempts per phase
 #   RALPH_TIMEOUT       limit of one execution
 #   RALPH_BASE_BRANCH   branch the PR targets and new branches start from
@@ -39,7 +41,6 @@ SELF=$(realpath "${BASH_SOURCE[0]}")
 # The installation, outside the project the loop works on.
 HARNESS=$(dirname "$(dirname "$SELF")")
 
-AGENT_CMD=${RALPH_AGENT_CMD:-claude}
 FEEDBACK_LINES=80
 COSTS_TOOL=$HARNESS/core/costs.mjs
 DOCUMENT_TOOL=$HARNESS/core/document.mjs
@@ -47,6 +48,7 @@ DELIVERY_TOOL=$HARNESS/core/delivery.mjs
 HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
+SESSION_TOOL=$HARNESS/core/agent-session.mjs
 QUOTA_TOOL=$HARNESS/core/quota.mjs
 NOTIFICATION_TOOL=$HARNESS/core/notifications.mjs
 WEBHOOK_TOOL=$HARNESS/core/webhook.mjs
@@ -56,6 +58,9 @@ CONFIG_TOOL=$HARNESS/core/config.mjs
 ISOLATION_TOOL=$HARNESS/core/isolation.mjs
 DETECT_TOOL=$HARNESS/core/detect.mjs
 LOCAL_ENV_TOOL=$HARNESS/core/local-env.mjs
+# Folders and instructions of the agents, which no session may change.
+mapfile -t AGENT_DIRS < <(node "$HARNESS/core/agent-files.mjs" dirs)
+mapfile -t AGENT_DOCS < <(node "$HARNESS/core/agent-files.mjs" docs)
 # Errors that would hit every feature of a roadmap: quota, budget, install.
 FATAL=0
 
@@ -211,12 +216,15 @@ doc_file() {
   if [[ -f $DOC ]]; then printf '%s\n' "$DOC"; else archived_doc; fi
 }
 
-for tool in git jq node timeout sha256sum "$AGENT_CMD"; do
+for tool in git jq node timeout sha256sum; do
   command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
 done
 
 config=$(node "$CONFIG_TOOL" all) || fatal "a configuração do projeto não pôde ser usada."
 while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env[]' <<<"$config")
+PROVIDER=$(node "$SESSION_TOOL" --describe) || fatal "o provedor do agente não pôde ser usado."
+AGENT_CMD=$(jq -r .binary <<<"$PROVIDER")
+command -v "$AGENT_CMD" >/dev/null || die "comando não encontrado: $AGENT_CMD"
 MODEL=$RALPH_MODEL
 REVIEW_MODEL=$RALPH_REVIEW_MODEL
 MAX_ATTEMPTS=$RALPH_MAX_ATTEMPTS
@@ -382,12 +390,13 @@ case $PLAN in
 esac
 commit_specs
 log "Branch: $branch."
+log "Agente: $(jq -r .label <<<"$PROVIDER") ($MODEL implementa, $REVIEW_MODEL revisa)."
+[[ -z $MAX_COST || $(jq -r .hasCost <<<"$PROVIDER") == true ]] || log "aviso: este agente não informa o custo, então o teto de US\$ $MAX_COST não vale."
 
 # Passed inline: the project keeps its own .claude, and no copy of these rules
 # stays where the agent could change it.
 rules=$(node "$RULES_TOOL" all) || die "não consegui ler as regras do harness."
-RULES_SETTINGS=$(jq -c .settings <<<"$rules")
-RULES_AGENTS=$(jq -c .agents <<<"$rules")
+SESSION_RULES=$(jq -c '{settings, agents}' <<<"$rules")
 RULES_PROMPT=$(jq -r .prompt <<<"$rules")
 PHASE_CHECKS=$(jq -c .checks <<<"$rules")
 FINAL_CHECKS=$(jq -c .finalChecks <<<"$rules")
@@ -490,6 +499,8 @@ resume_work() {
     review) log "Retomando a fase $NEXT_PHASE pela revisão." ;;
     final) log "Retomando a fase $NEXT_PHASE pelas checagens finais." ;;
   esac
+  previous=$(resume_field provider)
+  [[ -z $previous || $previous == "$RALPH_PROVIDER" ]] || log "aviso: a fase $NEXT_PHASE começou com $previous e continua com $RALPH_PROVIDER."
   [[ $(resume_field isSpecChanged) != true ]] || log "aviso: a fase $NEXT_PHASE mudou no documento depois que parou."
 }
 
@@ -558,7 +569,7 @@ approved_evals() {
 harness_hash() {
   {
     {
-      find .claude .harness torvik.config.json "$HARNESS"/{bin,core,claude,presets} -type f 2>/dev/null
+      find "${AGENT_DIRS[@]}" .harness torvik.config.json "$HARNESS"/{bin,core,claude,agy,presets} -type f 2>/dev/null
     } | grep -vxF -e "$DOC" -e "$ROADMAP" | grep -v "^$(dirname "$ROADMAP")/fases-[^/]*\.md$" | sort | tr '\n' '\0' | xargs -0 sha256sum 2>/dev/null
   } | sha256sum
 }
@@ -591,7 +602,7 @@ protected_hash() {
 # session changed is kept in the logs and undone, so it never reaches a commit.
 undo_instruction_changes() {
   local file
-  for file in CLAUDE.md AGENTS.md; do
+  for file in "${AGENT_DOCS[@]}"; do
     [[ -n $(git status --porcelain -- "$file") ]] || continue
     log "aviso: a mudança em $file foi desfeita. Cópia em $RUN_DIR/$file."
     [[ ! -f $file ]] || mv "$file" "$RUN_DIR/$file"
@@ -624,13 +635,14 @@ check_guards() {
 
 # record_session <output> <role> <attempt> <seconds> <pass|fail> <stream>
 record_session() {
-  local out=$1 role=$2 attempt=$3 seconds=$4 usd session
+  local out=$1 role=$2 attempt=$3 seconds=$4 usd tokens session
   usd=$(jq -r '.total_cost_usd // empty' "$out" 2>/dev/null)
+  tokens=$(jq -r '.usage.total_tokens? // empty' "$out" 2>/dev/null)
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$DOC" "$(basename "$RUN_DIR")" "$PHASE_N" \
     "$role" "$attempt" "$usd" "$((seconds * 1000))" "$BUDGET_ID" >>.ralph/costs.tsv
   session=$(jq -r '.session_id // empty' "$out" 2>/dev/null)
-  event session --argjson n "$PHASE_N" --arg role "$role" --arg status "$5" --arg usd "$usd" --arg session "$session" --arg file "$6" \
-    '{n: $n, role: $role, status: $status, usd: $usd, session: $session, file: $file}'
+  event session --argjson n "$PHASE_N" --arg role "$role" --arg status "$5" --arg usd "$usd" --arg tokens "$tokens" --arg session "$session" --arg file "$6" \
+    '{n: $n, role: $role, status: $status, usd: $usd, tokens: $tokens, session: $session, file: $file}'
 }
 
 # What is left of the budget of this execution; stops when nothing is.
@@ -651,17 +663,15 @@ wait_if_paused() {
 # What run_session returns when the quota ended.
 NO_QUOTA=9
 
-# run_session <output> <role> <attempt> <prompt> [extra claude arguments...]
+# run_session <output> <role> <attempt> <prompt> <model> [command this phase may also run...]
 run_session() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 status stream started left checks='' before after outcome=pass
-  local -a budget=()
-  shift 4
+  local out=$1 role=$2 attempt=$3 prompt=$4 model=$5 effort=$RALPH_EFFORT status stream started left='' checks='' before after outcome=pass
+  shift 5
   # For the Stop hook. The reviewer changes nothing: it has nothing to check.
   [[ $role != implement ]] || checks=$PHASE_CHECKS
+  [[ $role != review ]] || effort=$RALPH_REVIEW_EFFORT
   if [[ -n $MAX_COST ]]; then
     left=$(remaining_budget) || fatal "o teto de custo de US\$ $MAX_COST foi atingido."
-    # Claude Code also stops the session itself when it reaches the limit.
-    budget=(--max-budget-usd "$left")
   fi
   stream=${out%.json}.stream.jsonl
   : >"$stream"
@@ -671,15 +681,8 @@ run_session() {
   started=$(date +%s)
   # In the background so that the trap runs while the session is still going.
   RALPH_LOOP=1 RALPH_PHASES_DOC=$DOC RALPH_ROADMAP=$ROADMAP RALPH_DEPS=${DEPS:-} RALPH_DEPS_REMOVE=${REMOVABLE:-} RALPH_PROTECT=$PROTECT RALPH_CHECKS=$checks RALPH_FINAL_CHECKS=$FINAL_CHECKS \
-    ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
-    timeout "$TIMEOUT" "$AGENT_CMD" -p "$prompt" \
-    --output-format stream-json --verbose \
-    --permission-mode dontAsk \
-    --setting-sources project,local \
-    --strict-mcp-config \
-    --settings "$RULES_SETTINGS" --agents "$RULES_AGENTS" \
-    ${budget[@]+"${budget[@]}"} \
-    "$@" </dev/null >"$stream" 2>"$out.err" &
+    TORVIK_RULES=$SESSION_RULES \
+    timeout "$TIMEOUT" node "$SESSION_TOOL" "$role" "$model" "$effort" "$left" "$prompt" "$@" </dev/null >"$stream" 2>"$out.err" &
   AGENT_PID=$!
   node "$AGENT_TOOL" record "$AGENT_PID"
   wait "$AGENT_PID"
@@ -693,7 +696,7 @@ run_session() {
   jq -cR 'fromjson? | select(.type? == "result")' "$stream" | tail -n 1 >"$out"
   [[ -s $out ]] || tail -n 1 "$stream" >"$out"
   if ((status != 0)) || [[ $(jq -r '.is_error // false' "$out" 2>/dev/null) != false ]]; then outcome=fail; fi
-  [[ $(node "$QUOTA_TOOL" after "$stream") != quota ]] || outcome=stopped
+  [[ $(node "$QUOTA_TOOL" after "$stream" "$model") != quota ]] || outcome=stopped
   record_session "$out" "$role" "$attempt" "$(($(date +%s) - started))" "$outcome" "$stream"
   ((status != 124)) || die "a execução passou do limite de $TIMEOUT."
   [[ $outcome != stopped ]] || return "$NO_QUOTA"
@@ -725,7 +728,7 @@ run_agent() {
   while :; do
     wait_quota before || log "aviso: não consegui conferir o uso da cota."
     code=0
-    run_session "$out" "$role" "$attempt" "$prompt" "$@" || code=$?
+    run_session "$out" "$role" "$attempt" "$prompt" "$model" "$@" || code=$?
     ((code == NO_QUOTA)) || return 0
     # The wait is long: the computer may be turned off.
     save_work
@@ -845,7 +848,7 @@ has_new_test() {
   if phase_section "$1" | grep -q 'Exceção aprovada'; then
     [[ -n $(git status --porcelain) ]]
   else
-    git status --porcelain --untracked-files=all | grep -qE '\.(spec|e2e-spec|test)\.tsx?$'
+    git status --porcelain --untracked-files=all | grep -qE '\.(spec|e2e-spec|test)\.([cm]?[jt]s|[jt]sx)$'
   fi
 }
 
@@ -887,7 +890,7 @@ Tarefas a confirmar. Foram dadas como prontas, mas a fase não foi aprovada. Con
 $unconfirmed"
 
   result=$RUN_DIR/fase-$n-tentativa-$attempt.json
-  run_agent "$result" implement "$attempt" "$prompt" --model "$MODEL" ${allowed[@]+--allowedTools "${allowed[@]}"}
+  run_agent "$result" implement "$attempt" "$prompt" ${allowed[@]+"${allowed[@]}"}
   jq -r '.result // empty' "$result" >"$RUN_DIR/fase-$n-relatorio.md"
   if grep -q '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md"; then
     die "fase $n bloqueada: $(grep -m1 '^RALPH_BLOCKED:' "$RUN_DIR/fase-$n-relatorio.md")"
@@ -930,10 +933,10 @@ run_phase() {
   DEPS=$(listed_deps "$n" aprovadas)
   REMOVABLE=$(listed_deps "$n" removidas)
   allowed=()
-  [[ -z $DEPS ]] || allowed+=('Bash(npm install:*)')
-  [[ -z $REMOVABLE ]] || allowed+=('Bash(npm uninstall:*)')
+  [[ -z $DEPS ]] || allowed+=('npm install')
+  [[ -z $REMOVABLE ]] || allowed+=('npm uninstall')
   while read -r command; do
-    [[ -z $command ]] || allowed+=("Bash($command:*)")
+    [[ -z $command ]] || allowed+=("$command")
   done <<<"$(approved_evals "$n")"
 
   if [[ $n == "$NEXT_PHASE" && -n $(resume_field step) ]]; then
@@ -1000,7 +1003,7 @@ run_phase() {
       log "Fase $n: revisando."
       result=$RUN_DIR/fase-$n-revisao-$attempt.json
       check_event "$n" revisor run
-      run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")" --agent torvik-reviewer --model "$REVIEW_MODEL"
+      run_agent "$result" review "$attempt" "Revise a fase $n do documento $DOC.$(checks_summary "$n")$(guidance_for "$n")"
       check_guards
       verdict=$(jq -r '.result // empty' "$result" | grep -m1 -v '^[[:space:]]*$')
       if [[ $verdict != APROVADO ]]; then
@@ -1092,7 +1095,7 @@ describe_branch() {
     done)
     printf '%s\n' "${items:-- Nenhum registrado.}"
 
-    printf '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
+    printf '\n%s\n' "$(jq -r .signature <<<"$PROVIDER")"
   } >"$RUN_DIR/pr.md"
 
   git config "branch.$branch.description" "$PR_TITLE
