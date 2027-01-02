@@ -848,7 +848,7 @@ has_new_test() {
   if phase_section "$1" | grep -q 'Exceção aprovada'; then
     [[ -n $(git status --porcelain) ]]
   else
-    git status --porcelain --untracked-files=all | grep -qE '\.(spec|e2e-spec|test)\.tsx?$'
+    git status --porcelain --untracked-files=all | grep -qE '\.(spec|e2e-spec|test)\.([cm]?[jt]s|[jt]sx)$'
   fi
 }
 
