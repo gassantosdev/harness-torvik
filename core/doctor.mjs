@@ -15,8 +15,6 @@ import { providerOf } from './providers/index.mjs';
 import { listRecipients } from './recipients.mjs';
 import { isDisabled, KEY_VARIABLE, notificationWarning, URL_VARIABLE } from './webhook.mjs';
 
-const HOOK = path.resolve(import.meta.dirname, '../claude/hooks/pre-tool-use.mjs');
-
 const readJson = (file) => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
@@ -27,9 +25,8 @@ const readJson = (file) => {
 const succeeds = (command, args, root) => spawnSync(command, args, { cwd: root, stdio: 'ignore' }).status === 0;
 const hasTool = (tool) => succeeds('bash', ['-c', 'command -v "$1"', 'bash', tool]);
 
-function checkTools({ config }) {
-  const agent = providerOf().binary();
-  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', agent, ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
+function checkTools({ config, provider }) {
+  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', provider.binary(), ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
   return needed
     .filter((tool) => !hasTool(tool))
     .map((tool) => blocker(`Ferramenta ausente: ${tool}. Instale antes de rodar.`));
@@ -43,44 +40,14 @@ function checkGit({ root, config }) {
   return [];
 }
 
-/** "Bash(npm run lint:*)" → does it cover this command? */
-function covers(rule, command) {
-  const pattern = rule.match(/^Bash(?:\((.*)\))?$/);
-  if (!pattern) return false;
-  const text = pattern[1] ?? '*';
-  const prefix = text.replace(/:\*$/, '*');
-  const expression = prefix.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-  return new RegExp(`^${expression}$`).test(command) || (text.endsWith(':*') && command === text.slice(0, -2));
-}
-
-const projectSettings = (root) =>
-  ['settings.json', 'settings.local.json'].map((name) => [
-    `.claude/${name}`,
-    readJson(path.join(root, '.claude', name))?.permissions ?? {},
-  ]);
-
-/** The same hook that watches the agent, asked about each check. */
-function hookReason(root, command, protect) {
-  const { status, stderr } = spawnSync(process.execPath, [HOOK], {
-    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
-    encoding: 'utf8',
-    env: { ...process.env, RALPH_LOOP: '1', CLAUDE_PROJECT_DIR: root, RALPH_PROTECT: JSON.stringify(protect) },
-  });
-  return status === 0 ? null : stderr.trim();
-}
-
-function checkCommands({ root, config }) {
+function checkCommands({ root, config, provider }) {
   const { scripts = {} } = readJson(path.join(root, 'package.json')) ?? {};
-  const settings = projectSettings(root);
   return config.checks.flatMap(({ name, run }) => {
-    const reason = hookReason(root, run, config.protect);
-    const denied = settings.find(([, { deny = [] }]) => deny.some((rule) => covers(rule, run)));
     const missing = [...run.matchAll(/(?:^|&&|;)\s*npm (?:run ([\w:.-]+)|(test)\b)/g)]
       .map(([, script, test]) => script ?? test)
       .filter((script) => !scripts[script]);
     return [
-      ...(reason ? [blocker(`A checagem ${name} é um comando negado ao agente: ${run}. ${reason}`)] : []),
-      ...(denied ? [blocker(`A checagem ${name} é um comando negado em ${denied[0]}: ${run}.`)] : []),
+      ...provider.refusals(run, { root, protect: config.protect }).map((text) => blocker(`A checagem ${name} é um comando negado ${text}`)),
       ...missing.map((script) => blocker(`A checagem ${name} usa o script ${script}, que não existe no package.json.`)),
     ];
   });
@@ -108,10 +75,7 @@ function checkEnvironment({ root, config, detected }) {
   ];
 }
 
-function checkProvider({ root }) {
-  const hasProjectAllow = projectSettings(root).some(([, { allow = [] }]) => allow.length > 0);
-  return providerOf().diagnose({ root, hasProjectAllow }).map(note);
-}
+const checkProvider = ({ root, config, provider }) => provider.diagnose({ root, config }).map(note);
 
 function checkArchitecture({ root, config }) {
   try {
@@ -165,7 +129,7 @@ function contextOf(root, { document, openPr = false, env = {} }) {
     branch: settings.RALPH_BRANCH_FORMAT,
     openPr: openPr || settings.RALPH_OPEN_PR === '1',
   };
-  return { root, config: { ...config, git }, detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
+  return { root, config: { ...config, git }, provider: providerOf(settings.RALPH_PROVIDER), detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
 }
 
 /** From the root of the project. `options` are the ones of the run, when there is one. */

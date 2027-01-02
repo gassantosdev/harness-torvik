@@ -1,7 +1,7 @@
 // Draws the panel as lines of text, from what progress.mjs read.
 import path from 'node:path';
 
-import { costTable, money } from './costs.mjs';
+import { costTable, money, tokensText } from './costs.mjs';
 import { isRoadmap } from './document.mjs';
 import { attemptLimit, percentOf, readIfExists, streamOf } from './progress.mjs';
 
@@ -121,8 +121,9 @@ const continueText = ({ root, document }) =>
 function sessionText({ session, now }) {
   if (!session) return '-';
   const usd = session.cost_usd;
+  const unknown = session.tokens ? tokensText(session.tokens) : 'US$ - (sai no fim da sessão)';
   const time = duration((session.ended_at ?? now) - session.started_at);
-  return `${time} · ${usd === null ? 'US$ - (sai no fim da sessão)' : money(usd)}`;
+  return `${time} · ${usd === null ? unknown : money(usd)}`;
 }
 
 const attemptText = ({ status, reason }) =>

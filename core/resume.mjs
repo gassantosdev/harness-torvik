@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { AGENT_DIRS } from './agent-files.mjs';
 import { CONFIG_FILE, loadConfig } from './config.mjs';
 import { database, transaction } from './database.mjs';
 import { slugOf } from './document.mjs';
@@ -43,7 +44,7 @@ function findUnfinished(runId, doc, phase) {
 /** What the agent can't change either: it would enter the commit of the phase. */
 function refuseProtected(files) {
   const { protect } = loadConfig();
-  const entries = [CONFIG_FILE, '.claude', ...protect.paths].map((entry) => entry.replace(/\/$/, ''));
+  const entries = [CONFIG_FILE, ...AGENT_DIRS, ...protect.paths].map((entry) => entry.replace(/\/$/, ''));
   const refused = files.filter((file) => entries.some((entry) => file === entry || file.startsWith(`${entry}/`)));
   if (refused.length > 0)
     throw new Error(`${refused.join(', ')} mudou depois que a fase parou. Commite ou desfaça essa mudança antes de retomar.`);
@@ -79,6 +80,9 @@ function rejectionText(attempt) {
   }
 }
 
+const providerOf = ({ id }) =>
+  database().prepare('SELECT provider FROM steps WHERE attempt_id = ? AND provider IS NOT NULL ORDER BY id DESC LIMIT 1').get(id)?.provider;
+
 function restore(runId, doc, phase, specHash) {
   const attempt = findUnfinished(runId, doc, phase);
   if (!attempt) return {};
@@ -98,6 +102,7 @@ function restore(runId, doc, phase, specHash) {
     attempt: isRejected ? attempt.number + 1 : attempt.number,
     feedback: step === 'implement' ? rejectionText(lastAttempt(runId, doc, phase, "AND attempts.status = 'rejected'")) : '',
     isSpecChanged,
+    provider: providerOf(attempt),
   };
 }
 

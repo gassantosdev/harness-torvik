@@ -320,6 +320,23 @@ Decidido em 01/01/2027. O `guideline.md` do `portfolio` vinha da época em que o
 - **Projeto:** o que só vale nele. Comandos, design, integrações, URLs e dados que não podem quebrar. Também o que protege o projeto quando o Claude Code é usado fora do loop, como não ler o `.env`.
 - **Revisor:** cobra as instruções do projeto pelo papel (`CLAUDE.md`, `AGENTS.md` e o que eles importam), sem depender de um arquivo com nome fixo.
 
+## D26. Dois agentes: Claude Code e Antigravity CLI
+
+Decidido em 01/01/2027, com o `agy` 1.6.7. O que está aqui foi comprovado com ele, a maior parte sobre uma API falsa.
+
+- **Contrato único:** `core/providers/` diz como cada agente é chamado, e o loop não sabe qual está rodando. O stream do `agy` é traduzido para o formato do Claude Code, então o painel e o histórico não mudaram.
+- **Proteções comuns:** as regras ficam em `core/guards/`, e cada agente tem só um adaptador. `.agents/`, `.agent/`, `_agents/`, `_agent/` e `GEMINI.md` são protegidos nos dois.
+- **Regras de fora (D11):** o `agy` só lê hooks de uma pasta do workspace. Cada sessão ganha a sua, com `--add-dir`, em `~/.local/share/torvik/sessions/`, apagada no fim. Nada é gravado no projeto.
+- **O projeto não desliga o hook (D10):** um `.agents/hooks.json` com o mesmo nome e `enabled: false` o desligaria. Por isso o nome é aleatório a cada sessão.
+- **O hook nunca sai com erro:** no `agy`, hook que falha libera a chamada. O adaptador responde `deny` em qualquer erro. Ferramenta desconhecida também é negada.
+- **Comandos por lista:** sem permissão, o `agy` encerra a sessão em silêncio, com saída 0. O hook nega antes e explica, para o agente seguir. Se ainda assim a sessão acabar vazia, ela continua da mesma conversa, até três vezes, e depois é falha.
+- **Revisor:** `--mode plan`, e o hook nega qualquer escrita. As instruções vão no pedido, sem depender de um agente com nome que o projeto poderia repetir.
+- **Modelos separados:** `models` é só do Claude Code. `sonnet` e `opus` nunca chegam ao `agy`.
+- **Custo:** o `agy` não informa. O teto não vale com ele, e isso só gera aviso no log e no `tvk doctor`, sem pedir confirmação, para o usuário não virar gargalo.
+- **Cota:** lida com `agy usage --json`, que não gasta cota. A falta é reconhecida pelo erro 429. **Não comprovado:** o esgotamento real na conta.
+- **Trocar de agente no meio da fase:** permitido, com aviso no log.
+- **Fica de fora:** hooks, MCP e `GEMINI.md` globais do usuário, em `~/.gemini`, continuam carregando. MCP é negado no loop.
+
 ## Para o futuro
 
 Os pedidos já aceitos ficam no [backlog](backlog.md).
@@ -331,5 +348,5 @@ Os pedidos já aceitos ficam no [backlog](backlog.md).
 
 ## Aprovações
 
-Aprovado: decisões D1 a D20, configuração e tabelas.
+Aprovado: decisões D1 a D20 e D26, configuração e tabelas.
 Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 5 também. Da 6, falta conferir cada canal com credencial real.

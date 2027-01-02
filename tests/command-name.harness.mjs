@@ -52,8 +52,8 @@ describe('nome do comando', () => {
   });
 
   it('o nome antigo só existe no bloqueio do agente', () => {
-    const found = ['bin', 'core', 'claude', 'presets'].flatMap(linesWithOldName);
-    assert.deepEqual(found.map(({ file }) => file), ['claude/hooks/pre-tool-use.mjs']);
+    const found = ['bin', 'core', 'claude', 'agy', 'presets'].flatMap(linesWithOldName);
+    assert.deepEqual(found.map(({ file }) => file), ['core/guards/commands.mjs']);
     assert.match(found[0].line, /const program = /);
   });
 

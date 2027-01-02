@@ -42,13 +42,18 @@ const HELP = {
     'a branch feat/login vira um PR para a main.',
     'sim, só com o gh instalado e com login feito.',
   ],
+  provider: [
+    'é o programa que escreve e revisa o código. Dá para trocar em uma\n    execução com `tvk run --provider`.',
+    'com agy, os modelos vêm de providers.agy, no torvik.config.json.',
+    'o que você já usa e em que tem cota.',
+  ],
   'models.implement': [
-    'é o modelo do Claude que escreve o código. Os maiores gastam mais.',
+    'escreve o código. Os maiores gastam mais. Só vale no Claude Code.',
     'sonnet, opus ou o nome completo de um modelo.',
     'sonnet.',
   ],
   'models.review': [
-    'é o modelo do Claude que confere cada fase e pode reprová-la.',
+    'confere cada fase e pode reprová-la. Só vale no Claude Code.',
     'opus, sonnet ou o nome completo de um modelo.',
     'opus, para a revisão ser mais exigente.',
   ],
@@ -78,7 +83,7 @@ const HELP = {
     '2.',
   ],
   'onQuota.maxWait': [
-    'cota é o limite de uso da sua conta no Claude. Quando acaba, a\n    execução espera a renovação, até este tempo.',
+    'cota é o limite de uso da sua conta no agente. Quando acaba, a\n    execução espera a renovação, até este tempo.',
     '5h.',
     '5h, porque a cota se renova a cada 5 horas.',
   ],

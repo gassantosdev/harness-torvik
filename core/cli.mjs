@@ -15,6 +15,7 @@ import {
   waitForEnd,
 } from './execution.mjs';
 import { summaryOf } from './progress.mjs';
+import { providerOf } from './providers/index.mjs';
 import { refine } from './refine.mjs';
 import { settlePending } from './start.mjs';
 
@@ -70,18 +71,31 @@ export async function startAndWatch(root, document, options) {
 /** Arguments are relative to where the user is; the scripts run from the root. */
 const fromRoot = (root, file) => path.relative(root, path.resolve(file));
 
-function run(args) {
+/** Takes `--provider` out of the arguments. It wins over the shell and the file, here and in what this process starts. */
+function takeProvider(args) {
+  const index = args.findIndex((arg) => /^--provider(=|$)/.test(arg));
+  if (index === -1) return args;
+  const isJoined = args[index].includes('=');
+  const name = isJoined ? args[index].split('=')[1] : args[index + 1];
+  if (!name) throw new Error('Informe o agente: --provider claude ou --provider agy.');
+  process.env.RALPH_PROVIDER = providerOf(name).id;
+  return args.toSpliced(index, isJoined ? 1 : 2);
+}
+
+function run(allArgs) {
   const root = requireRoot();
+  const args = takeProvider(allArgs);
   const unknown = args.find((arg) => arg.startsWith('-') && !RUN_OPTIONS.includes(arg));
   if (unknown) throw new Error(`Opção desconhecida: ${unknown}`);
   const file = args.find((arg) => !arg.startsWith('-'));
   // Read here so that an error shows up now, not in the background.
-  const { RALPH_ROADMAP } = toEnvironment(loadConfig(root));
+  const { RALPH_ROADMAP, RALPH_PROVIDER } = toEnvironment(loadConfig(root));
   const document = file ? fromRoot(root, file) : RALPH_ROADMAP;
   if (!existsSync(path.join(root, document))) throw new Error(`Arquivo não encontrado: ${document}`);
   return startAndWatch(root, document, {
     openPr: args.includes('--pr'),
-    env: args.includes('--restart') ? { RALPH_RESTART: '1' } : {},
+    // Kept with the options: another try goes on with the same agent.
+    env: { RALPH_PROVIDER, ...(args.includes('--restart') ? { RALPH_RESTART: '1' } : {}) },
   });
 }
 
@@ -133,8 +147,12 @@ const HANDLERS = {
   },
   config: () => runScript('configure.mjs', [], requireRoot()),
   notify: () => runScript('notify.mjs', [], requireRoot()),
-  doctor: () => runScript('doctor.mjs', [], requireRoot()),
-  refine: (args) => refine(requireRoot(), args.join(' ')),
+  doctor(args) {
+    const [unknown] = takeProvider(args);
+    if (unknown) throw new Error(`Opção desconhecida: ${unknown}`);
+    return runScript('doctor.mjs', [], requireRoot());
+  },
+  refine: (args) => refine(requireRoot(), takeProvider(args).join(' ')),
   run,
   ps,
   stop,

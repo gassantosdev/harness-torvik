@@ -1,7 +1,7 @@
 // The lack of quota is a wait, not a failure.
 //
 // Called by loop.sh, from the root of the project:
-//   quota.mjs after <stream>            keeps the usage; prints "quota" if the session ended for lack of it
+//   quota.mjs after <stream> <model>    keeps the usage; prints "quota" if the session ended for lack of it
 //   quota.mjs before                    near the limit and near the renewal, waits for it
 //   quota.mjs recover <stream> <model>  returns when there is quota again; fails if it is not worth waiting
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ async function recover(stream, model) {
   const { readSession, probe } = providerOf();
   const { maxWait } = loadConfig().onQuota;
   const limit = Date.now() + toMs(maxWait);
-  let last = readSession(readFileSync(stream, 'utf8'));
+  let last = readSession(readFileSync(stream, 'utf8'), model);
   let answer = probe(model);
   if (answer.hasAnswer) return console.log('A cota já está disponível.');
 
@@ -58,7 +58,9 @@ async function recover(stream, model) {
 /** Better to wait a little than to have the next session cut in the middle. */
 async function waitNearLimit() {
   if (!existsSync(USAGE_FILE)) return;
-  const { utilization, until } = JSON.parse(readFileSync(USAGE_FILE, 'utf8'));
+  const { utilization, until, provider } = JSON.parse(readFileSync(USAGE_FILE, 'utf8'));
+  // Each agent has its own quota: changing it is a way out of the wait.
+  if (provider !== providerOf().id) return;
   const left = until - Date.now();
   if (utilization < loadConfig().onQuota.pauseAt || left <= 0 || left > NEAR_RENEWAL_MS) return;
   console.log(`Cota em ${Math.round(utilization * 100)}%, com renovação às ${timeOf(until)}: esperando antes da próxima etapa.`);
@@ -66,16 +68,17 @@ async function waitNearLimit() {
   await waitUntil(until + RETRY_MS);
 }
 
-function keepUsage(stream) {
-  const { usage, isQuota } = providerOf().readSession(readFileSync(stream, 'utf8'));
-  if (usage) writeFileSync(USAGE_FILE, JSON.stringify(usage));
+function keepUsage(stream, model) {
+  const { id, readSession } = providerOf();
+  const { usage, isQuota } = readSession(readFileSync(stream, 'utf8'), model);
+  if (usage) writeFileSync(USAGE_FILE, JSON.stringify({ ...usage, provider: id }));
   if (isQuota) console.log('quota');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, stream, model] = process.argv.slice(2);
   try {
-    if (command === 'after') keepUsage(stream);
+    if (command === 'after') keepUsage(stream, model);
     else if (command === 'before') await waitNearLimit();
     else if (command === 'recover') await recover(stream, model);
     else throw new Error('uso: quota.mjs <after|before|recover>');

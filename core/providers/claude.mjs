@@ -1,17 +1,23 @@
 // Claude Code (`claude`).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import path from 'node:path';
+
+import { diagnose, refusals } from './claude-checks.mjs';
 
 const RATE_LIMITED = 429;
 const PROBE_TIMEOUT_MS = 120_000;
 const REVIEWER = 'torvik-reviewer';
 
+const defaults = {
+  implement: { model: 'sonnet', effort: '' },
+  review: { model: 'opus', effort: '' },
+};
+
+const signature = '🤖 Generated with [Claude Code](https://claude.com/claude-code)';
+
 const binary = () => process.env.RALPH_AGENT_CMD || 'claude';
 
 /** `allowed` are commands that only this phase may run, with any argument. */
-function session({ role, prompt, model, budget, allowed, rules }) {
+function session({ role, prompt, model, effort, budget, allowed, rules }) {
   return {
     args: [
       ...['-p', prompt, '--output-format', 'stream-json', '--verbose'],
@@ -21,6 +27,7 @@ function session({ role, prompt, model, budget, allowed, rules }) {
       ...(budget ? ['--max-budget-usd', budget] : []),
       ...(role === 'review' ? ['--agent', REVIEWER] : []),
       ...['--model', model],
+      ...(effort ? ['--effort', effort] : []),
       ...(allowed.length > 0 ? ['--allowedTools', ...allowed.map((command) => `Bash(${command}:*)`)] : []),
     ],
     env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
@@ -75,25 +82,18 @@ function probe(model) {
   return { ...answer, error: answer.error ?? (error?.message || stderr?.trim() || 'sem resposta') };
 }
 
-function isTrusted(root) {
-  const file = path.join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json');
-  let projects = {};
-  try {
-    projects = (existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).projects) || {};
-  } catch {
-    // Unreadable is the same as not trusted.
-  }
-  for (let folder = root; ; folder = path.dirname(folder)) {
-    if (projects[folder]?.hasTrustDialogAccepted) return true;
-    if (folder === path.dirname(folder)) return false;
-  }
-}
-
-/** Texts for the doctor, none of which stops a run. */
-function diagnose({ root, hasProjectAllow }) {
-  if (isTrusted(root)) return [];
-  const effect = hasProjectAllow ? ' As permissões do .claude do projeto não vão valer.' : '';
-  return [`A pasta não é confiável no Claude Code.${effect} Abra \`claude\` nela uma vez e aceite.`];
-}
-
-export const claude = { id: 'claude', label: 'Claude Code', binary, session, refine, readSession, probe, diagnose };
+export const claude = {
+  id: 'claude',
+  label: 'Claude Code',
+  hasCost: true,
+  signature,
+  defaults,
+  acceptsModel: () => true,
+  binary,
+  session,
+  refine,
+  readSession,
+  probe,
+  refusals,
+  diagnose,
+};

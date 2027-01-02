@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { loadConfig } from './config.mjs';
+import { loadConfig, toEnvironment } from './config.mjs';
 import { providerOf } from './providers/index.mjs';
 
 const SOURCE = path.resolve(import.meta.dirname, '../claude/refine');
@@ -25,9 +25,10 @@ export function refineInstructions({ tasks: { roadmap }, checks, git: { visible 
 }
 
 export function refine(root, request) {
-  const provider = providerOf();
+  const config = loadConfig(root);
+  const provider = providerOf(toEnvironment(config).RALPH_PROVIDER);
   const { args, env } = provider.refine({
-    instructions: refineInstructions(loadConfig(root)),
+    instructions: refineInstructions(config),
     request: request || 'Refine o projeto comigo.',
   });
   const { status, error } = spawnSync(provider.binary(), args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
