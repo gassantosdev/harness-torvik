@@ -63,9 +63,12 @@ async function correct(ask, question, { config, groups }, detected) {
   const answered = new Map(groups).set(question, ANSWERED);
   if (question !== byField('preset') || !isFromAnotherType(changed)) return { config: changed, groups: answered };
 
+  const architecture = byField('architecture');
+  if (architecturesOf(changed.preset).length === 0)
+    return { config: { ...changed, architecture: undefined }, groups: answered.set(architecture, DEFAULT) };
+
   const [, type] = PRESETS.find(([preset]) => preset === changed.preset);
   console.log(`\nA arquitetura escolhida não é de ${type}. Escolha outra:`);
-  const architecture = byField('architecture');
   return {
     config: await answer({ ...changed, architecture: undefined }, architecture),
     groups: answered.set(architecture, ANSWERED),

@@ -21,7 +21,7 @@ const INVALID = [
   ['nome vazio', { name: '' }, 'name: informe um texto de uma linha'],
   ['nome só com espaços', { name: '  ' }, 'name: informe um texto de uma linha'],
   ['nome com mais de uma linha', { name: 'Síndico\nIA' }, 'name: informe um texto de uma linha'],
-  ['preset desconhecido', { preset: 'django' }, 'preset: use nestjs ou nextjs'],
+  ['preset desconhecido', { preset: 'django' }, 'preset: use nestjs, nextjs, vite ou other'],
   ['arquitetura desconhecida', { architecture: 'mvc' }, 'architecture: use um nome da lista'],
   ['arquitetura fora do projeto', { architecture: '../a.md' }, 'architecture: use um nome da lista'],
   ['when desconhecido', { checks: [{ name: 'a', run: 'a', when: 'sempre' }] }, 'checks[0].when: use last-phase'],
@@ -152,7 +152,7 @@ describe('o loop com a configuração', () => {
     withRepository(withConfig({ preset: 'django' }), (repository) => {
       for (const { code, output } of [repository.loop(), repository.roadmap()]) {
         assert.notEqual(code, 0);
-        assert.ok(output.includes('preset: use nestjs ou nextjs'), output);
+        assert.ok(output.includes('preset: use nestjs, nextjs, vite ou other'), output);
       }
       assert.equal(repository.agentRuns(), 0);
       assert.equal(repository.branch(), 'main');

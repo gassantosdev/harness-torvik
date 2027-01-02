@@ -12,7 +12,6 @@ import { valueAt } from './config-questions.mjs';
 import { CONFIG_FILE, parseConfig } from './config.mjs';
 import { detectProject, suggestSkills } from './detect.mjs';
 import { printReport } from './doctor.mjs';
-import { describeFindings } from './findings.mjs';
 import { askAll, confirmAnswers } from './init-answers.mjs';
 import { register } from './notify.mjs';
 import { refuseWhileRunning, writeWhileIdle } from './runs.mjs';
@@ -39,15 +38,17 @@ function refuse(detected) {
   if (detected.manager !== 'npm')
     throw new Error(`Este projeto usa ${detected.manager}. Por enquanto, o Torvik só funciona com npm.`);
   if (!detected.hasManifest && !detected.isEmpty)
-    throw new Error('Não há package.json nesta pasta. O Torvik funciona com projetos NestJS e Next.js.');
+    throw new Error('Não há package.json nesta pasta. O Torvik funciona com projetos npm, como NestJS, Next.js e React com Vite.');
 }
 
+/** Only what needs attention: what was found is in the summary, before writing. */
 function describe(detected) {
   console.log(`Projeto: ${root}\n`);
-  for (const line of describeFindings(detected)) console.log(line);
-  if (detected.isEmpty) console.log('A pasta está vazia: a primeira funcionalidade do roadmap vai criar a base do projeto.');
-  else if (detected.checks.length === 0) console.log('Não achei comandos de checagem no package.json. Sem nenhum, só o revisor confere cada fase.');
-  console.log('');
+  const notices = [];
+  if (detected.unreadable.length > 0) notices.push(`Não consegui ler: ${detected.unreadable.join(', ')}.`);
+  if (detected.isEmpty) notices.push('A pasta está vazia: a primeira funcionalidade do roadmap vai criar a base do projeto.');
+  else if (detected.checks.length === 0) notices.push('Não achei comandos de checagem no package.json. Sem nenhum, só o revisor confere cada fase.');
+  if (notices.length > 0) console.log(`${notices.join('\n')}\n`);
 }
 
 /** What the user accepted, without the answers that change nothing. */
@@ -111,7 +112,7 @@ async function main() {
     throw new Error('Configure o seu nome e e-mail no Git antes: git config --global user.name e user.email.');
 
   describe(detected);
-  console.log('Enter aceita a resposta entre colchetes. Ctrl+C cancela, e nada é gravado.\n');
+  console.log('Enter aceita a resposta entre colchetes. Ctrl+C cancela, e nada é gravado.');
   const terminal = openTerminal();
   const answers = await askAll(terminal.ask, detected, isFull);
   const notice = hasCommit ? '' : `Também vou ${hasGit ? '' : 'criar o repositório Git e '}fazer o primeiro commit.`;

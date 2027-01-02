@@ -22,14 +22,16 @@ const UNKNOWN_ARCHITECTURE = {
 /** The reading answers everything. */
 const KNOWN = { ...UNKNOWN_ARCHITECTURE, 'src/users/create-user.use-case.ts': 'export {};\n' };
 
+/** The ones asked without --full: the question is enough. */
+const SELF_EXPLAINED = ['Nome do projeto', 'Tipo do projeto', 'Arquitetura', 'Dados pessoais', 'Roadmap'];
 const MAX_LINES = 4;
 const MAX_COLUMNS = 80;
 const GROUPS = ['Descobri', 'Você respondeu', 'Padrão'];
 
 const questionOf = (name) => QUESTIONS.find((question) => question.name === name);
 const numberOf = (name) => String(QUESTIONS.indexOf(questionOf(name)) + 1);
-const textOf = (name) => explain(questionOf(name)).join('\n');
-/** The names of the questions made, in order. Each explanation is unique. */
+const textOf = (name) => explain(questionOf(name)).join('\n') || questionOf(name).label;
+/** The names of the questions made, in order. Each explanation is unique, and so is the label of the one without it. */
 const askedIn = (output) =>
   QUESTIONS.map(({ name }) => ({ name, at: output.indexOf(textOf(name)) }))
     .filter(({ at }) => at >= 0)
@@ -83,9 +85,17 @@ describe('perguntar só o que faltou', () => {
     init({ 'package.json': manifest({}) }, ['', '', '1', '', 'n', '', 'n'], ({ code, output, project }) => {
       assert.equal(code, 0, output);
       assert.deepEqual(askedIn(output), ['Nome do projeto', 'Tipo do projeto', 'Arquitetura', 'Dados pessoais']);
-      assert.match(output, /Responda de 1 a 2\./);
+      assert.match(output, /Responda de 1 a 4\./);
       assert.equal(project.config().preset, 'nestjs');
       assert.match(output, /Não achei comandos de checagem/);
+    }));
+
+  it('tipo Outro: não pergunta a arquitetura, que não tem opções', () =>
+    init({ 'package.json': manifest({ lint: 'eslint .' }) }, ['', '4', 'n', '', 'n'], ({ code, output, project }) => {
+      assert.equal(code, 0, output);
+      assert.deepEqual(askedIn(output), ['Nome do projeto', 'Tipo do projeto', 'Dados pessoais']);
+      assert.doesNotMatch(output, /Por quê:|Exemplo:|Recomendação:/);
+      assert.equal(project.config().preset, 'other');
     }));
 
   it('dados pessoais sem sinal: Enter não vale como "não"', () => {
@@ -122,7 +132,9 @@ describe('perguntar só o que faltou', () => {
 });
 
 describe('explicação de cada pergunta', () => {
-  for (const question of QUESTIONS)
+  for (const name of SELF_EXPLAINED) it(`${name}: só a pergunta`, () => assert.deepEqual(explain(questionOf(name)), []));
+
+  for (const question of QUESTIONS.filter(({ name }) => !SELF_EXPLAINED.includes(name)))
     it(`${question.name}: motivo, exemplo e recomendação`, () => {
       const lines = explain(question);
       assert.ok(lines.length <= MAX_LINES, lines.join('\n'));
@@ -197,6 +209,14 @@ describe('resumo', () => {
       assert.match(output, /A arquitetura escolhida não é de Next\.js/);
       assert.equal(project.config().preset, 'nextjs');
       assert.equal(project.config().architecture, 'layers');
+    }));
+
+  it('trocar o tipo para Outro retira a arquitetura', () =>
+    init(KNOWN, ['', numberOf('Tipo do projeto'), '4', '', 'n'], ({ code, output, project }) => {
+      assert.equal(code, 0, output);
+      assert.equal(project.config().preset, 'other');
+      assert.ok(!('architecture' in project.config()));
+      assert.ok('Arquitetura' in summariesIn(output)[1]['Padrão']);
     }));
 
   it('resposta inválida repete a pergunta e diz o que é aceito', () =>

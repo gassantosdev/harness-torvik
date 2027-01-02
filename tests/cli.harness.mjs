@@ -75,7 +75,7 @@ describe('comandos', () => {
     }));
   it('erro na configuração e arquivo ausente aparecem na hora', () =>
     withProject({ 'torvik.config.json': JSON.stringify({ ...CONFIG, preset: 'django' }) }, (repository) => {
-      assert.match(repository.vik(['run', DOC]).output, /preset: use nestjs ou nextjs/);
+      assert.match(repository.vik(['run', DOC]).output, /preset: use nestjs, nextjs, vite ou other/);
       repository.write('torvik.config.json', JSON.stringify(CONFIG));
       assert.match(repository.vik(['run', 'nada.md']).output, /Arquivo não encontrado: nada\.md/);
     }));

@@ -34,8 +34,8 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `version` | Formato do arquivo, para conversão futura |
 | `projectId` | Gerado no init. Identifica o projeto no banco, mesmo que a pasta mude de lugar. Cada projeto precisa do seu |
 | `name` | Opcional. Nome do projeto no terminal e nos avisos, como "Síndico IA", em uma linha. Sem ele, vale o da pasta, com espaços, inicial maiúscula e siglas comuns em maiúsculas: `sindico-ia` vira "Sindico IA" |
-| `preset` | `nestjs` ou `nextjs`: regras, comandos e sites liberados para o agente |
-| `architecture` | Regras que o agente segue e o revisor cobra: `use-cases`, `ports-and-adapters` e `nest-modules` (NestJS), `feature-folders` e `layers` (Next.js), ou um documento `.md` do projeto. Sem ela, vale o que o código já faz |
+| `preset` | `nestjs`, `nextjs`, `vite` (React com Vite) ou `other`: regras, comandos e sites liberados para o agente. `other` só tem as regras gerais |
+| `architecture` | Regras que o agente segue e o revisor cobra: `use-cases`, `ports-and-adapters` e `nest-modules` (NestJS), `feature-folders` e `layers` (Next.js e React com Vite), ou um documento `.md` do projeto. Sem ela, vale o que o código já faz |
 | `personalData` | `true` acrescenta as regras de dados pessoais |
 | `git.branch` | Nome da branch de cada funcionalidade; `{feature}` é o nome do documento de fases. Não troque com uma funcionalidade em andamento: a branch antiga não seria encontrada |
 | `git.visible` | `true` permite versionar `.claude/`, `.harness/`, `CLAUDE.md`, `AGENTS.md` e o `torvik.config.json`. `false` mantém todos fora do Git, como no `portfolio`; nesse caso, deixe o roadmap em `.harness/`. O `.ralph/` fica sempre fora |
@@ -72,7 +72,7 @@ Eval gasta dinheiro, então não fica na configuração: a fase aprova cada um c
 
 Regras de leitura:
 
-- Obrigatórios: `version`, `projectId`, `preset` (`nestjs` ou `nextjs`) e `checks`, que pode ser uma lista vazia. Os outros usam os valores do exemplo; `architecture`, `setup` e `protect` começam vazios.
+- Obrigatórios: `version`, `projectId`, `preset` e `checks`, que pode ser uma lista vazia. Os outros usam os valores do exemplo; `architecture`, `setup` e `protect` começam vazios.
 - Campo desconhecido é erro, para um nome digitado errado não ser ignorado.
 - Todos os erros aparecem juntos. Se a versão for desconhecida, só ela é informada.
 - Uma variável `RALPH_*` definida no terminal vence o arquivo, só naquela execução.
@@ -84,7 +84,7 @@ Regras de leitura:
 | Pergunta | Quando |
 |---|---|
 | Nome do projeto | Sempre, com o da pasta como sugestão |
-| Tipo, arquitetura e dados pessoais | Se a leitura não respondeu |
+| Tipo, arquitetura e dados pessoais | Se a leitura não respondeu. Com o tipo `other`, a arquitetura não é perguntada |
 | Roadmap | Se houver mais de um |
 
 O que foi descoberto e os valores padrão aparecem no resumo, onde cada item pode ser corrigido pelo número antes de gravar. `tvk init --full` faz todas as perguntas abaixo, e `tvk config` altera uma por vez, com as mesmas explicações.

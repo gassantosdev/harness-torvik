@@ -34,7 +34,7 @@ const COMPOSE_FILES = ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'doc
 const DATABASE_VARIABLE = /^\s*(?:export\s+)?((?:\w*_)?(?:DATABASE|DIRECT|POSTGRES|MONGO|MONGODB|REDIS)_(?:URL|URI))\s*=/gm;
 /** What may exist in a folder that is still empty as a project. */
 const NOT_CODE = /^(\..*|README.*|LICENSE.*|docs|.*\.md|torvik\.config\.json)$/i;
-const SKILL_WORDS = { nestjs: /nest|prisma|backend|api/i, nextjs: /next|react|ui|front|tailwind/i };
+const SKILL_WORDS = { nestjs: /nest|prisma|backend|api/i, nextjs: /next|react|ui|front|tailwind/i, vite: /vite|react|ui|front|tailwind/i };
 
 function readManifest(folder) {
   const file = path.join(folder, 'package.json');
@@ -122,6 +122,8 @@ function detectPreset(manifest) {
     ...(names.includes('@nestjs/core') ? ['nestjs'] : []),
     ...(names.includes('next') ? ['nextjs'] : []),
   ];
+  // Vite is also a tool of the other types, such as for their tests.
+  if (found.length === 0 && names.includes('vite') && names.includes('react')) return 'vite';
   return found.length === 1 ? found[0] : null;
 }
 
@@ -197,7 +199,7 @@ export function detectProject(root) {
 /** Skills of the user that fit the project. The loop only sees the ones inside it. */
 export const suggestSkills = (preset, installed) =>
   listFolder(path.join(homedir(), '.claude/skills')).filter(
-    (name) => SKILL_WORDS[preset].test(name) && !installed.includes(name),
+    (name) => SKILL_WORDS[preset]?.test(name) && !installed.includes(name),
   );
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
