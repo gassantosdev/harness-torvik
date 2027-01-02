@@ -2,28 +2,15 @@
 // `tvk config` show the same text. It fits four lines of 80 columns: a line
 // break here is one on the screen.
 
-/** By field of torvik.config.json: [why, example, advice] */
+/**
+ * By field of torvik.config.json: [why, example, advice]. Empty in the ones
+ * that `tvk init` asks without `--full`: there, only the question.
+ */
 const HELP = {
-  name: [
-    'identifica o projeto no terminal, no painel e nos avisos.',
-    'Síndico IA, para a pasta sindico-ia.',
-    'o nome que as pessoas conhecem. Sem nome, vale o da pasta.',
-  ],
-  preset: [
-    'define as regras, os comandos e os sites liberados para o agente.',
-    'uma API com controllers é NestJS; um site com páginas é Next.js.',
-    'o tipo do código que fica na raiz do projeto.',
-  ],
-  architecture: [
-    'o agente segue essas regras, e o revisor reprova o que fugir delas.',
-    'em use cases, cada ação tem um arquivo: create-user.use-case.ts.',
-    'a que o código já usa. Na dúvida, nenhuma em especial.',
-  ],
-  personalData: [
-    'com sim, o agente e o revisor seguem também as regras da LGPD.',
-    'cadastro com nome, e-mail, CPF, telefone ou endereço.',
-    'sim, se o projeto guarda qualquer dado de uma pessoa.',
-  ],
+  name: [],
+  preset: [],
+  architecture: [],
+  personalData: [],
   checks: [
     'checagem é um comando que aprova ou reprova cada fase.',
     'npm run lint, npm test e npm run build.',
@@ -39,11 +26,7 @@ const HELP = {
     'não, no repositório de um cliente que não usa o harness.',
     'sim, para a equipe usar a mesma configuração.',
   ],
-  'tasks.roadmap': [
-    'é a lista de funcionalidades que o tvk run executa, em ordem.',
-    'docs/specs/roadmap.md.',
-    'o que já existe. Se ficar fora do Git, use .harness/.',
-  ],
+  'tasks.roadmap': [],
   'git.base': [
     'cada funcionalidade parte dela, e o PR é aberto para ela.',
     'main.',
@@ -124,6 +107,7 @@ const HELP = {
 export function explain({ where, name }) {
   const help = HELP[where.join('.')];
   if (!help) throw new Error(`Falta a explicação da pergunta "${name}", em question-help.mjs.`);
+  if (help.length === 0) return [];
   const [why, example, advice] = help;
   return `  Por quê: ${why}\n  Exemplo: ${example}\n  Recomendação: ${advice}`.split('\n');
 }

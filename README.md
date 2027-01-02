@@ -23,14 +23,14 @@ Para desfazer: `npm rm -g torvik`. O histórico continua em `~/.local/share/torv
 
 ## Começar num projeto
 
-Funciona com NestJS e Next.js, usando npm. Na pasta do projeto, ou numa pasta vazia:
+Funciona com projetos npm: NestJS, Next.js e React com Vite têm regras próprias, e os outros usam as gerais, com o tipo "Outro". Na pasta do projeto, ou numa pasta vazia:
 
 1. `tvk init` lê o projeto, pergunta só o que não descobriu e cria o `torvik.config.json`. Numa pasta vazia, a primeira funcionalidade cria a base do projeto.
 2. `tvk refine` escreve com você o roadmap e as fases, no Claude Code.
 3. `tvk doctor` aponta o que impediria a execução, sem gastar cota.
 4. Commite os arquivos e rode `tvk run`.
 
-O `tvk init` sempre pergunta o nome do projeto. Tipo, arquitetura e dados pessoais só são perguntados se a leitura não responder, e o roadmap, se houver mais de um. Cada pergunta diz por que importa, dá um exemplo e traz uma recomendação.
+O `tvk init` sempre pergunta o nome do projeto. Tipo, arquitetura e dados pessoais só são perguntados se a leitura não responder, e o roadmap, se houver mais de um. Essas perguntas aparecem sem explicação. As outras, do `--full` e do `tvk config`, dizem por que importam, com um exemplo e uma recomendação.
 
 Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de origem, "Você respondeu" e "Padrão". Digite o número de um item para corrigi-lo. Nada é gravado antes de você confirmar, e Ctrl+C cancela em qualquer ponto até aí.
 
@@ -127,7 +127,7 @@ Quando a cota de 5 horas acaba, a execução espera a renovação e continua soz
 | `bin/` | O comando `tvk` |
 | `core/` | Comandos, configuração, loop, roadmap, painel, menu, dependências e as regras entregues ao Claude Code |
 | `claude/` | Hooks, permissões, agentes, instruções e os modelos do `tvk refine`, carregados de fora do projeto |
-| `presets/` | Regras e permissões de NestJS e Next.js, arquiteturas e a base para pasta vazia |
+| `presets/` | Regras e permissões de cada tipo de projeto, arquiteturas e a base para pasta vazia |
 | `tests/` | Testes, com um agente falso e com o Claude Code real sobre uma API falsa |
 
 `npm test` roda tudo sem gastar cota. Rode também quando o Claude Code mudar de versão.

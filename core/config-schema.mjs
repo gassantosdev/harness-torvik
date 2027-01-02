@@ -29,8 +29,9 @@ const scalar = (type, isValid = () => true, hint = '') => (value) => {
 };
 
 const matching = (pattern, hint) => scalar('string', (value) => pattern.test(value), hint);
+const alternatives = new Intl.ListFormat('pt-BR', { type: 'disjunction' });
 const oneOf = (...options) =>
-  scalar('string', (value) => options.includes(value), `use ${options.join(' ou ')}`);
+  scalar('string', (value) => options.includes(value), `use ${alternatives.format(options)}`);
 const nullable = (rule) => (value) => (value === null ? [] : rule(value));
 
 const listOf = (rule) => (value) =>
@@ -109,7 +110,7 @@ const FIELDS = {
   version: count,
   projectId: word,
   name: nullable(line),
-  preset: oneOf('nestjs', 'nextjs'),
+  preset: oneOf('nestjs', 'nextjs', 'vite', 'other'),
   architecture: nullable(scalar('string', isArchitecture, 'use um nome da lista do `tvk config`, ou um documento .md do projeto')),
   personalData: flag,
   tasks: shape({ source: oneOf('files'), roadmap: projectPath }),

@@ -10,7 +10,11 @@ const list = new Intl.ListFormat('pt-BR');
 export const PRESETS = [
   ['nestjs', 'NestJS'],
   ['nextjs', 'Next.js'],
+  ['vite', 'React com Vite'],
+  ['other', 'Outro'],
 ];
+/** Without a known type, there is no base to create in an empty folder. */
+const presetsFor = (_, { isEmpty } = {}) => PRESETS.filter(([preset]) => !isEmpty || preset !== 'other');
 
 /** The value at ['git', 'base'], or undefined. */
 export const valueAt = (config, where) => where.reduce((value, name) => value?.[name], config);
@@ -62,7 +66,8 @@ const KINDS = {
     const read = (text) => (/^\d+$/.test(text) ? options[text - 1]?.[0] : text);
     const answer = await ask('Escolha', position < 0 ? (current ?? '') : String(position + 1), (text) => {
       const value = read(text);
-      if (value === undefined || value === '') return `Responda de 1 a ${options.length}.`;
+      const isListed = options.some(([option]) => option === value);
+      if (value === undefined || value === '' || (!other && !isListed)) return `Responda de 1 a ${options.length}.`;
       return check(value);
     });
     return read(answer);
@@ -122,7 +127,7 @@ function suggestRoadmap({ roadmap, roadmapCandidates }, config) {
  */
 export const QUESTIONS = [
   { where: ['name'], name: 'Nome do projeto', label: 'Qual é o nome do projeto?', kind: 'optional', finding: 'name', isAlwaysAsked: true, suggest: ({ name }) => name },
-  { where: ['preset'], name: 'Tipo do projeto', label: 'Qual é o tipo do projeto?', kind: 'choice', finding: 'preset', options: () => PRESETS, suggest: ({ preset }) => preset },
+  { where: ['preset'], name: 'Tipo do projeto', label: 'Qual é o tipo do projeto?', kind: 'choice', finding: 'preset', options: presetsFor, suggest: ({ preset }) => preset },
   {
     where: ['architecture'],
     name: 'Arquitetura',
@@ -132,7 +137,10 @@ export const QUESTIONS = [
     options: ({ preset }) => [[null, 'Nenhuma em especial: segue o que o código já faz'], ...architecturesOf(preset).map(([name, text]) => [name, text])],
     other: 'ou o caminho de um documento .md do projeto que a descreve',
     // The one found belongs to the type found: the user may have answered another.
-    suggest: ({ architecture, preset }, config) => (config.preset === preset ? architecture : null),
+    suggest: ({ architecture, preset }, config) => {
+      if (architecturesOf(config.preset).length === 0) return undefined;
+      return config.preset === preset ? architecture : null;
+    },
   },
   { where: ['personalData'], name: 'Dados pessoais', label: 'O projeto trata dados pessoais?', kind: 'yesNo', finding: 'personalData', suggest: ({ personalData }) => personalData },
   { where: ['checks'], name: 'Checagens', label: 'Quais comandos conferem cada fase?', kind: 'checks', finding: 'checks', suggest: ({ checks }) => checks },
@@ -190,7 +198,7 @@ export async function askQuestion(ask, question, config, detected, suggestion) {
     current,
     check,
     detected: detected.checks,
-    options: options?.(config),
+    options: options?.(config, detected),
   });
   return withValue(config, where, value);
 }

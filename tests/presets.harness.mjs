@@ -1,4 +1,4 @@
-// The same loop on a NestJS and on a Next.js project.
+// The same loop on a project of each type.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -39,6 +39,23 @@ const PROJECTS = {
     own: /A tela é mobile first/,
     review: /a tela não é mobile first/,
     foreign: /NestJS|use case|controller/,
+  },
+  vite: {
+    checks: [{ name: 'build', run: 'npm run build' }],
+    files: {
+      'package.json': manifest({ react: '^19.0.0', 'react-dom': '^19.0.0' }, { vite: '^8.0.0' }),
+      'src/main.tsx': "import 'react';\n",
+    },
+    own: /Projeto React com Vite/,
+    review: /para uma variável `VITE_\*`/,
+    foreign: /Next|Server Component|NestJS|controller/,
+  },
+  other: {
+    checks: [{ name: 'lint', run: 'npm run lint' }],
+    files: { 'package.json': manifest({ express: '^5.0.0' }), 'src/main.ts': "import 'express';\n" },
+    own: /vale o padrão que o código já segue/,
+    review: /foge, sem motivo, do padrão/,
+    foreign: /Next|React|Vite|NestJS|mobile first|controller/,
   },
 };
 

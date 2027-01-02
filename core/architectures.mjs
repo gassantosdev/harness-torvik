@@ -10,8 +10,8 @@ const ARCHITECTURES = [
   ['use-cases', 'Use cases com repositório abstrato', ['nestjs']],
   ['ports-and-adapters', 'Portas e adaptadores (hexagonal)', ['nestjs']],
   ['nest-modules', 'Módulos do Nest, com regra nos services', ['nestjs']],
-  ['feature-folders', 'Pastas por funcionalidade', ['nextjs']],
-  ['layers', 'Camadas: componentes, hooks e services', ['nextjs']],
+  ['feature-folders', 'Pastas por funcionalidade', ['nextjs', 'vite']],
+  ['layers', 'Camadas: componentes, hooks e services', ['nextjs', 'vite']],
 ];
 
 export const architecturesOf = (preset) => ARCHITECTURES.filter(([, , presets]) => presets.includes(preset));

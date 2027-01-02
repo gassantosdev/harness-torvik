@@ -164,7 +164,7 @@ describe('arquivo que não dá para ler', () => {
 });
 
 describe('tvk init mostra a leitura', () => {
-  it('as descobertas, com a origem, vêm antes da primeira pergunta', () =>
+  it('antes da primeira pergunta, só o que precisa de atenção; as descobertas ficam no resumo', () =>
     withProject(
       {
         ...NEST,
@@ -177,10 +177,12 @@ describe('tvk init mostra a leitura', () => {
       (project) => {
         const { code, output } = project.vik(['init'], ['', '']);
         assert.equal(code, 0, output);
-        const [reading, questions] = output.split('Qual é o nome do projeto?');
+        const [opening, questions] = output.split('Qual é o nome do projeto?');
         assert.ok(questions, output);
+        assert.match(opening, /Não consegui ler: web\/package\.json/);
+        assert.doesNotMatch(opening, /descobri|identifiquei|, pelo /i);
+        const [, summary] = questions.split('Vai para o torvik.config.json:');
         for (const text of [
-          /Nome do projeto +Loja, pelo nome da pasta/,
           /Tipo do projeto +NestJS, pelo package\.json/,
           /Arquitetura +Use cases com repositório abstrato, pelo src\/users\/create-user\.use-case\.ts/,
           /Dados pessoais +sim \(email\), pelo prisma\/schema\.prisma/,
@@ -188,9 +190,8 @@ describe('tvk init mostra a leitura', () => {
           /Roadmap +docs\/plano\/roadmap\.md/,
           /Branch base +main, pelo Git/,
           /Variáveis locais +DATABASE_URL, pelo \.env/,
-          /Não consegui ler: web\/package\.json/,
         ])
-          assert.match(reading, text);
+          assert.match(summary, text);
         assert.ok(!output.includes('segredo'), output);
         // What was found is not asked.
         const config = project.config();
@@ -201,8 +202,9 @@ describe('tvk init mostra a leitura', () => {
       },
     ));
 
-  it('diz o que não identificou', () =>
-    withProject(NEXT, (project) => assert.match(project.vik(['init'], ['']).output, /Não identifiquei: arquitetura, dados pessoais\./)));
+  it('sem nada que precise de atenção, vai direto às perguntas', () =>
+    withProject(NEXT, (project) =>
+      assert.match(project.vik(['init'], ['']).output, /^Projeto: .+\n\nEnter aceita .+ nada é gravado\.\n\nQual é o nome do projeto\?\nResposta /)));
 
   it('a arquitetura achada não é sugerida para outro tipo de projeto', () =>
     withProject({ ...NEST, ...filesOf('src/a.use-case.ts') }, (project) => {

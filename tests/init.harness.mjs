@@ -51,6 +51,14 @@ describe('detecção', () => {
       assert.equal(found.preset, 'nextjs');
       assert.deepEqual(names(found), ['lint', 'typecheck', 'testes', 'build']);
     }));
+  for (const [name, dependencies, devDependencies, preset] of [
+    ['React com Vite', { react: '^19' }, { vite: '^8' }, 'vite'],
+    ['Vite sem React: o tipo é perguntado', { vue: '^3' }, { vite: '^8' }, null],
+    ['Vite só como ferramenta do NestJS', { '@nestjs/core': '^11', react: '^19' }, { vite: '^8' }, 'nestjs'],
+    ['Vite só como ferramenta do Next.js', { next: '^16', react: '^19' }, { vite: '^8' }, 'nextjs'],
+  ])
+    it(name, () =>
+      detectIn({ 'package.json': JSON.stringify({ dependencies, devDependencies }) }, (found) => assert.equal(found.preset, preset)));
   it('sem testes: o aviso do npm e o modo de observação não são checagem', () =>
     detectIn(
       { 'package.json': manifest({ test: 'echo "Error: no test specified" && exit 1', lint: 'eslint --watch' }, { next: '1' }) },
@@ -186,7 +194,7 @@ describe('pasta vazia', () => {
     return project;
   }
 
-  for (const [answer, preset] of [['1', 'nestjs'], ['2', 'nextjs']])
+  for (const [answer, preset] of [['1', 'nestjs'], ['2', 'nextjs'], ['3', 'vite']])
     it(`${preset}: a primeira funcionalidade cria a base, e os comandos são gravados`, () => {
       const project = createEmpty(answer);
       try {
@@ -201,6 +209,13 @@ describe('pasta vazia', () => {
         project.remove();
       }
     });
+
+  it('sem o tipo Outro, que não tem base para criar', () =>
+    withProject({}, (project) => {
+      const { output } = project.vik(['init'], ['', '4', 'other']);
+      assert.doesNotMatch(output, /4\) Outro/);
+      assert.equal(output.match(/Responda de 1 a 3\./g)?.length, 2, output);
+    }, { isRepository: false }));
 
   it('os comandos novos já conferem a base, e valem ao retomar pela main', () => {
     const project = createEmpty('1');
@@ -299,5 +314,5 @@ describe('tvk refine', () => {
 });
 
 it('toda arquitetura da lista serve a um dos tipos', () => {
-  for (const preset of ['nestjs', 'nextjs']) assert.ok(architecturesOf(preset).length >= 2);
+  for (const preset of ['nestjs', 'nextjs', 'vite']) assert.ok(architecturesOf(preset).length >= 2);
 });

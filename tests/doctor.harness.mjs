@@ -63,7 +63,7 @@ describe('tvk doctor', () => {
   it('pasta não confiável', () => diagnose({}, {}, { code: 0, shows: [/não é confiável no Claude Code/] }));
   it('branch base, configuração e roadmap com erro', () => {
     diagnose({}, { git: { base: 'develop' } }, { code: 1, shows: [/branch base não existe: develop/] });
-    diagnose({}, { preset: 'django' }, { code: 1, shows: [/preset: use nestjs ou nextjs/] });
+    diagnose({}, { preset: 'django' }, { code: 1, shows: [/preset: use nestjs, nextjs, vite ou other/] });
     diagnose({ '.harness/specs/roadmap.md': '# R\n\n## Funcionalidades\n' }, {}, { code: 1, shows: [/Roadmap: o roadmap não tem linhas/] });
   });
   it('arquivo de roadmap sem funcionalidades', () =>
