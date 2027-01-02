@@ -46,6 +46,7 @@ Antes de gravar, o resumo separa as respostas em "Descobri", com o arquivo de or
 | `tvk refine [pedido] [--provider claude|agy]` | Abre o agente para escrever com você o roadmap e as fases |
 | `tvk run [arquivo] [--pr]` | Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel |
 | `tvk run --provider claude|agy` | Escolhe o agente desta execução: Claude Code ou Antigravity CLI. Sem isto, vale o do projeto |
+| `tvk run --fallback` | Igual, mas o outro agente continua se este ficar sem cota ou fora do ar |
 | `tvk run --restart` | Igual, mas recomeça a fase interrompida em vez de continuar dela |
 | `tvk watch` | Abre o painel da execução deste projeto. Fora de um projeto, lista todas |
 | `tvk ps` | Lista o que está rodando em todos os projetos |
@@ -62,19 +63,9 @@ Com uma execução ativa no projeto, mesmo pausada, `tvk init` e `tvk config` re
 
 ### Agente
 
-O padrão é o Claude Code. Para usar o Antigravity CLI, instale o `agy` e faça `agy login`. Depois, escolha:
+As fases rodam com o Claude Code, que é o padrão, ou com o Antigravity CLI (`agy`). Troque numa execução com `tvk run --provider agy`, ou no projeto com `"provider": "agy"`. Com `"fallback": true`, um assume quando o outro fica sem cota ou sai do ar.
 
-- **numa execução:** `tvk run --provider agy`, ou "alterar" no menu;
-- **no projeto:** `"provider": "agy"` no `torvik.config.json`, ou "Agente" no `tvk config`;
-- **no terminal:** `RALPH_PROVIDER=agy`.
-
-| | Claude Code | Antigravity CLI |
-|---|---|---|
-| Implementa | `sonnet` | `gemini-4-neon`, esforço `medium` |
-| Revisa | `opus` | `gemini-4-neon`, esforço `xhigh`, sem alterar arquivos |
-| Custo | Em dólar, estimado | Não informa: aparecem os tokens, e o teto de custo não vale |
-
-Modelos e esforço se trocam em `providers`, na [configuração](docs/configuracao-e-banco.md). As proteções são as mesmas nos dois, e nada é gravado no projeto. Uma fase começada com um agente pode continuar com o outro: o log avisa.
+O passo a passo, os modelos e os limites estão em [Agentes](docs/agentes.md).
 
 ### Aprovação
 
@@ -153,5 +144,6 @@ Quando a cota de 5 horas acaba, a execução espera a renovação e continua soz
 | Documento | Conteúdo |
 |---|---|
 | [Decisões](docs/decisoes.md) | O que foi decidido, por quê e o que ficou de fora |
+| [Agentes](docs/agentes.md) | Como usar o Claude Code e o Antigravity CLI, e a troca automática entre eles |
 | [Configuração e banco](docs/configuracao-e-banco.md) | `torvik.config.json`, perguntas do init e tabelas |
 | [Plano da primeira versão](docs/plano-v1.md) | Etapas, tarefas e o teste que comprova cada uma |

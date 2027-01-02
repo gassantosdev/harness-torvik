@@ -21,7 +21,7 @@ import { settlePending } from './start.mjs';
 
 const CORE = import.meta.dirname;
 const HARNESS = path.resolve(CORE, '..');
-const RUN_OPTIONS = ['--pr', '--restart'];
+const RUN_OPTIONS = ['--pr', '--restart', '--fallback'];
 const LEAVE_HINT = 'Use `tvk watch` para acompanhar e `tvk stop` para parar.';
 
 function findRoot() {
@@ -88,14 +88,15 @@ function run(allArgs) {
   const unknown = args.find((arg) => arg.startsWith('-') && !RUN_OPTIONS.includes(arg));
   if (unknown) throw new Error(`Opção desconhecida: ${unknown}`);
   const file = args.find((arg) => !arg.startsWith('-'));
+  if (args.includes('--fallback')) process.env.RALPH_FALLBACK = '1';
   // Read here so that an error shows up now, not in the background.
-  const { RALPH_ROADMAP, RALPH_PROVIDER } = toEnvironment(loadConfig(root));
+  const { RALPH_ROADMAP, RALPH_PROVIDER, RALPH_FALLBACK } = toEnvironment(loadConfig(root));
   const document = file ? fromRoot(root, file) : RALPH_ROADMAP;
   if (!existsSync(path.join(root, document))) throw new Error(`Arquivo não encontrado: ${document}`);
   return startAndWatch(root, document, {
     openPr: args.includes('--pr'),
-    // Kept with the options: another try goes on with the same agent.
-    env: { RALPH_PROVIDER, ...(args.includes('--restart') ? { RALPH_RESTART: '1' } : {}) },
+    // Kept with the options: another try goes on with the same agents.
+    env: { RALPH_PROVIDER, RALPH_FALLBACK, ...(args.includes('--restart') ? { RALPH_RESTART: '1' } : {}) },
   });
 }
 

@@ -2,7 +2,6 @@
 //
 // Called by loop.sh, under `timeout` and from the root of the project:
 //   agent-session.mjs <implement|review> <model> <effort or ""> <budget or ""> <prompt> [allowed command...]
-//   agent-session.mjs --describe   prints what the loop needs to know about the provider
 // The rules come in TORVIK_RULES, as read when the loop started.
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
@@ -70,8 +69,4 @@ async function main([role, model, effort, budget, prompt, ...allowed]) {
   }
 }
 
-if (process.argv[2] === '--describe') {
-  const { id, label, hasCost, signature } = provider;
-  console.log(JSON.stringify({ id, label, hasCost, signature, binary: provider.binary() }));
-}
-else process.exitCode = await main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

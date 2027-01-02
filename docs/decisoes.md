@@ -337,6 +337,17 @@ Decidido em 01/01/2027, com o `agy` 1.6.7. O que está aqui foi comprovado com e
 - **Trocar de agente no meio da fase:** permitido, com aviso no log.
 - **Fica de fora:** hooks, MCP e `GEMINI.md` globais do usuário, em `~/.gemini`, continuam carregando. MCP é negado no loop.
 
+## D27. Um agente assume quando o outro para
+
+Decidido em 01/01/2027, a pedido do usuário, para a execução não esperar nem parar por causa de um agente só.
+
+- **Opcional:** `fallback` começa desligado, porque usa a cota de outra conta.
+- **Quando troca:** falta de cota ou sessão encerrada com erro. Não troca quando a sessão passa do tempo, a fase é reprovada ou o teto de custo é atingido: o teto é uma decisão do usuário, e o outro agente não pode contorná-lo.
+- **O que continua:** só a etapa interrompida, com os arquivos como estavam. Não conta como tentativa.
+- **Volta ao preferido:** na etapa seguinte à renovação da cota. Sem horário conhecido, depois de 30 minutos.
+- **Os dois sem cota:** espera o que volta primeiro, com o limite de `onQuota.maxWait`. Se um está fora do ar e o outro sem cota, espera a cota. Se os dois estão fora do ar, para com tudo salvo.
+- **Modelos:** o reserva usa os dele, do arquivo ou o padrão. `RALPH_MODEL` e as outras do terminal valem só para o preferido.
+
 ## Para o futuro
 
 Os pedidos já aceitos ficam no [backlog](backlog.md).
@@ -348,5 +359,5 @@ Os pedidos já aceitos ficam no [backlog](backlog.md).
 
 ## Aprovações
 
-Aprovado: decisões D1 a D20 e D26, configuração e tabelas.
+Aprovado: decisões D1 a D20, D26 e D27, configuração e tabelas.
 Etapa 1 do [plano](plano-v1.md) concluída. Etapas 2 a 5 também. Da 6, falta conferir cada canal com credencial real.

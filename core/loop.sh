@@ -14,6 +14,7 @@
 # Environment:
 #   RALPH_AGENT_CMD     agent command, in place of the one of the provider (the harness tests use a fake one)
 #   RALPH_PROVIDER      the agent: claude or agy
+#   RALPH_FALLBACK      1: the other agent goes on when this one has no quota or is down
 #   RALPH_MODEL         model that implements
 #   RALPH_REVIEW_MODEL  model that reviews
 #   RALPH_EFFORT, RALPH_REVIEW_EFFORT  reasoning effort of each one (empty: the one of the model)
@@ -49,6 +50,7 @@ HISTORY_TOOL=$HARNESS/core/history.mjs
 RESUME_TOOL=$HARNESS/core/resume.mjs
 AGENT_TOOL=$HARNESS/core/agent-process.mjs
 SESSION_TOOL=$HARNESS/core/agent-session.mjs
+CHOICE_TOOL=$HARNESS/core/agent-choice.mjs
 QUOTA_TOOL=$HARNESS/core/quota.mjs
 NOTIFICATION_TOOL=$HARNESS/core/notifications.mjs
 WEBHOOK_TOOL=$HARNESS/core/webhook.mjs
@@ -222,11 +224,23 @@ done
 
 config=$(node "$CONFIG_TOOL" all) || fatal "a configuração do projeto não pôde ser usada."
 while IFS='=' read -r name value; do export "$name=$value"; done < <(jq -r '.env[]' <<<"$config")
-PROVIDER=$(node "$SESSION_TOOL" --describe) || fatal "o provedor do agente não pôde ser usado."
-AGENT_CMD=$(jq -r .binary <<<"$PROVIDER")
-command -v "$AGENT_CMD" >/dev/null || die "comando não encontrado: $AGENT_CMD"
-MODEL=$RALPH_MODEL
-REVIEW_MODEL=$RALPH_REVIEW_MODEL
+AGENTS=$(node "$CHOICE_TOOL" agents) || fatal "o provedor do agente não pôde ser usado."
+# In order of preference.
+mapfile -t AGENT_IDS < <(jq -r '.[].id' <<<"$AGENTS")
+while read -r tool; do
+  command -v "$tool" >/dev/null || die "comando não encontrado: $tool"
+done < <(jq -r '.[].binary' <<<"$AGENTS")
+SIGNATURES=''
+
+agent_field() { jq -r --arg id "$RALPH_PROVIDER" --arg name "$1" '.[] | select(.id == $id) | .[$name]' <<<"$AGENTS"; }
+
+# use_agent <id>: the next sessions are of this agent, with its models.
+use_agent() {
+  local name value
+  while IFS='=' read -r name value; do export "$name=$value"; done < <(
+    jq -r --arg id "$1" '.[] | select(.id == $id) | .env | to_entries[] | "\(.key)=\(.value)"' <<<"$AGENTS"
+  )
+}
 MAX_ATTEMPTS=$RALPH_MAX_ATTEMPTS
 TIMEOUT=$RALPH_TIMEOUT
 BASE_BRANCH=$RALPH_BASE_BRANCH
@@ -390,8 +404,9 @@ case $PLAN in
 esac
 commit_specs
 log "Branch: $branch."
-log "Agente: $(jq -r .label <<<"$PROVIDER") ($MODEL implementa, $REVIEW_MODEL revisa)."
-[[ -z $MAX_COST || $(jq -r .hasCost <<<"$PROVIDER") == true ]] || log "aviso: este agente não informa o custo, então o teto de US\$ $MAX_COST não vale."
+announce_agent() { log "Agente: $(agent_field label) ($RALPH_MODEL implementa, $RALPH_REVIEW_MODEL revisa)."; }
+announce_agent
+[[ -z $MAX_COST || $(jq 'all(.[]; .hasCost)' <<<"$AGENTS") == true ]] || log "aviso: o $(jq -r 'map(select(.hasCost | not).label) | join(", ")' <<<"$AGENTS") não informa o custo, então o teto de US\$ $MAX_COST não vale para ele."
 
 # Passed inline: the project keeps its own .claude, and no copy of these rules
 # stays where the agent could change it.
@@ -662,10 +677,13 @@ wait_if_paused() {
 
 # What run_session returns when the quota ended.
 NO_QUOTA=9
+# What it returns when the agent ended with an error, told in SESSION_ERROR.
+AGENT_DOWN=8
+SESSION_ERROR=''
 
 # run_session <output> <role> <attempt> <prompt> <model> [command this phase may also run...]
 run_session() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 model=$5 effort=$RALPH_EFFORT status stream started left='' checks='' before after outcome=pass
+  local out=$1 role=$2 attempt=$3 prompt=$4 model=$5 effort=$RALPH_EFFORT status stream started left='' checks='' before after outcome=pass signature
   shift 5
   # For the Stop hook. The reviewer changes nothing: it has nothing to check.
   [[ $role != implement ]] || checks=$PHASE_CHECKS
@@ -703,8 +721,11 @@ run_session() {
   if [[ $outcome == fail ]]; then
     local message
     message=$(jq -r '.result // empty' "$out" 2>/dev/null)
-    fatal "o agente encerrou com erro (API ou limite): ${message:-$(tail -n 5 "$out.err")}"
+    SESSION_ERROR=${message:-$(tail -n 5 "$out.err")}
+    return "$AGENT_DOWN"
   fi
+  signature=$(agent_field signature)
+  [[ $SIGNATURES == *"$signature"* ]] || SIGNATURES+=$signature$'\n'
 }
 
 # wait_quota <quota.mjs arguments...>: in the background, so that the trap runs.
@@ -718,27 +739,50 @@ wait_quota() {
   return "$status"
 }
 
-# The same arguments. Without quota it waits and runs the same step again: it is
+# choose_agent <id>: says it when it is not the same one.
+choose_agent() {
+  [[ $1 != "$RALPH_PROVIDER" ]] || return 0
+  use_agent "$1"
+  announce_agent
+}
+
+# The same arguments, without the model. When the agent stops, by quota or by an
+# error, another one runs the same step, or it waits for the quota: it is
 # neither an attempt nor a failure.
 run_agent() {
-  local out=$1 role=$2 attempt=$3 prompt=$4 stream model=$MODEL cuts=0 code
+  local out=$1 role=$2 attempt=$3 prompt=$4 stream model cuts=0 code action id
   shift 4
   stream=${out%.json}.stream.jsonl
-  [[ $role != review ]] || model=$REVIEW_MODEL
+  # Only here: the one that takes over goes on until the end of the step.
+  id=$(node "$CHOICE_TOOL" next "${AGENT_IDS[@]}") || id=$RALPH_PROVIDER
+  choose_agent "$id"
   while :; do
+    model=$RALPH_MODEL
+    [[ $role != review ]] || model=$RALPH_REVIEW_MODEL
     wait_quota before || log "aviso: não consegui conferir o uso da cota."
     code=0
     run_session "$out" "$role" "$attempt" "$prompt" "$model" "$@" || code=$?
-    ((code == NO_QUOTA)) || return 0
+    ((code != 0)) || return 0
+    read -r action id < <(node "$CHOICE_TOOL" failed "$stream" "$model" "${AGENT_IDS[@]}")
+    [[ $action == switch || $action == wait ]] || fatal "o agente encerrou com erro (API ou limite): $SESSION_ERROR"
     # The wait is long: the computer may be turned off.
     save_work
-    wait_quota recover "$stream" "$model" || fatal "$(cat "$RUN_DIR/cota.err")"
+    if [[ $action == switch ]]; then
+      if ((code == NO_QUOTA)); then log "$(agent_field label) sem cota. O outro agente continua."
+      else log "$(agent_field label) parou com erro: ${SESSION_ERROR%%$'\n'*}. O outro agente continua."; fi
+      choose_agent "$id"
+    else
+      choose_agent "$id"
+      model=$RALPH_MODEL
+      [[ $role != review ]] || model=$RALPH_REVIEW_MODEL
+      wait_quota recover "$stream" "$model" || fatal "$(cat "$RUN_DIR/cota.err")"
+    fi
     cuts=$((cuts + 1))
     mv "$stream" "${stream%.stream.jsonl}.sem-cota-$cuts.jsonl"
     if [[ $role == implement && $cuts == 1 ]]; then
       prompt+="
 
-A sessão anterior desta fase foi cortada por falta de cota. O trabalho dela continua nos arquivos: confira o que já existe antes de escrever."
+A sessão anterior desta fase foi cortada por falta de cota ou por uma falha do serviço. O trabalho dela continua nos arquivos: confira o que já existe antes de escrever."
     fi
     wait_if_paused
     log "Fase $PHASE_N, tentativa $attempt: continuando a etapa interrompida."
@@ -1095,7 +1139,8 @@ describe_branch() {
     done)
     printf '%s\n' "${items:-- Nenhum registrado.}"
 
-    printf '\n%s\n' "$(jq -r .signature <<<"$PROVIDER")"
+    # Resumed only to open the pull request, no agent ran.
+    printf '\n%s\n' "${SIGNATURES:-$(agent_field signature)}"
   } >"$RUN_DIR/pr.md"
 
   git config "branch.$branch.description" "$PR_TITLE

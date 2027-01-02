@@ -22,6 +22,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
     { "name": "e2e", "run": "npm run test:e2e", "when": "last-phase" }
   ],
   "provider": "claude",
+  "fallback": false,
   "models": { "implement": "sonnet", "review": "opus" },
   "providers": {
     "agy": {
@@ -49,6 +50,7 @@ Fica na raiz do projeto, sem segredos nem dados pessoais.
 | `setup` | Comandos que rodam antes do loop, na ordem. Num roadmap, rodam a cada funcionalidade: precisam poder repetir. Se um falhar ou alterar arquivos do projeto, o loop para |
 | `checks` | Checagens, na ordem. Com `paths`, a checagem só roda se algo mudou neles, como `["web"]`. Com `"when": "last-phase"`, só na última fase, uma vez, depois da aprovação do revisor. O agente recebe permissão para rodar cada uma, mas, das de última fase, só com os arquivos escolhidos: a rodada inteira é bloqueada. As de toda fase também rodam quando o agente termina, para ele corrigir antes da conferência. O revisor recebe a lista do que já passou, do que não rodou e do que roda depois dele, e não repete a primeira. Só roda o que está na lista: se o projeto tem `test:e2e` fora dela, o loop avisa |
 | `provider` | Agente que executa: `claude` (Claude Code, o padrão) ou `agy` (Antigravity CLI) |
+| `fallback` | `true` faz o outro agente continuar quando o escolhido fica sem cota ou sai do ar. Veja [Agentes](agentes.md) |
 | `models` | Modelos do Claude Code. Não valem para o `agy` |
 | `providers` | Opcional. Modelo (`model`) e esforço (`effort`: `low`, `medium`, `high`, `xhigh` ou `max`) de cada agente, por papel. Vence `models`. O que faltar usa o padrão do agente, que no `agy` é o do exemplo. Ao trocar só o modelo, o esforço padrão não é enviado, porque o outro modelo pode não aceitá-lo |
 | `onFailure` | Contagem do menu e quantas funcionalidades seguidas podem falhar |
@@ -85,7 +87,7 @@ Regras de leitura:
 - Obrigatórios: `version`, `projectId`, `preset` e `checks`, que pode ser uma lista vazia. Os outros usam os valores do exemplo; `architecture`, `setup` e `protect` começam vazios.
 - Campo desconhecido é erro, para um nome digitado errado não ser ignorado.
 - Todos os erros aparecem juntos. Se a versão for desconhecida, só ela é informada.
-- Uma variável `RALPH_*` definida no terminal vence o arquivo, só naquela execução. Para o agente: `RALPH_PROVIDER`, `RALPH_MODEL`, `RALPH_REVIEW_MODEL`, `RALPH_EFFORT` e `RALPH_REVIEW_EFFORT`. O `--provider` vence todas.
+- Uma variável `RALPH_*` definida no terminal vence o arquivo, só naquela execução. Para o agente: `RALPH_PROVIDER`, `RALPH_FALLBACK` (`1` ou `0`), `RALPH_MODEL`, `RALPH_REVIEW_MODEL`, `RALPH_EFFORT` e `RALPH_REVIEW_EFFORT`. O `--provider` vence todas.
 - Um nome curto do Claude, como `opus`, é recusado no `agy`, venha de onde vier.
 
 ## Perguntas do init
@@ -108,7 +110,7 @@ O init termina oferecendo os avisos: pede o endereço e a chave do webhook, que 
 | Tarefas | Onde fica o roadmap? |
 | Git | Branch base? Formato da branch? Abre PR? O harness aparece no Git? |
 | Qualidade | Quais checagens? |
-| Execução | Agente? Modelos? Tentativas? Tempo e custo máximos? |
+| Execução | Agente? Agente reserva? Modelos? Tentativas? Tempo e custo máximos? |
 | Falha | Tempo da contagem? Quanto esperar pela cota? |
 | Ambiente | O que subir antes? Quais variáveis apontam para produção? |
 | Proteção | Quais pastas e comandos são proibidos? |
