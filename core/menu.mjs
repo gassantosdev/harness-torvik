@@ -41,6 +41,12 @@ const SETTINGS = [
     onChange: suggestModels,
   },
   {
+    key: 'fallback',
+    label: 'Agente reserva (s/n)',
+    value: process.env.RALPH_FALLBACK === '1' ? 's' : 'n',
+    validate: isYesNo,
+  },
+  {
     env: 'RALPH_MODEL',
     label: 'Modelo que implementa',
     value: process.env.RALPH_MODEL,
@@ -232,13 +238,14 @@ async function main() {
 
   const value = (key) => SETTINGS.find((setting) => setting.key === key).value;
   const openPr = isYes(value('pr'));
+  const fallback = isYes(value('fallback'));
   const env = {
     ...Object.fromEntries(SETTINGS.filter((setting) => setting.env).map((setting) => [setting.env, setting.value])),
     ...readEfforts(),
   };
   return startAndWatch(process.cwd(), path.relative(process.cwd(), path.resolve(document)), {
     openPr,
-    env: { ...env, RALPH_OPEN_PR: openPr ? '1' : '0', ...branch.env },
+    env: { ...env, RALPH_FALLBACK: fallback ? '1' : '0', RALPH_OPEN_PR: openPr ? '1' : '0', ...branch.env },
   });
 }
 

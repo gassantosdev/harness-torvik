@@ -106,8 +106,14 @@ function checksRule(value) {
   });
 }
 
-const roleRule = shape({ model: word, effort: oneOf('low', 'medium', 'high', 'xhigh', 'max') });
-const rolesRule = shape({ implement: roleRule, review: roleRule });
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const modelOf = (provider) => (value) => {
+  const errors = word(value);
+  if (errors.length > 0 || provider.acceptsModel(value)) return errors;
+  return [['', `o modelo "${value}" não existe no ${provider.label}`]];
+};
+const roleRule = (provider) => shape({ model: modelOf(provider), effort: oneOf(...EFFORTS) });
+const rolesRule = (provider) => shape({ implement: roleRule(provider), review: roleRule(provider) });
 const providerNames = Object.keys(PROVIDERS);
 
 const REQUIRED = ['version', 'projectId', 'preset', 'checks'];
@@ -130,7 +136,7 @@ const FIELDS = {
   provider: oneOf(...providerNames),
   fallback: flag,
   models: shape({ implement: word, review: word }),
-  providers: shape(Object.fromEntries(providerNames.map((name) => [name, rolesRule]))),
+  providers: shape(Object.fromEntries(Object.values(PROVIDERS).map((provider) => [provider.id, rolesRule(provider)]))),
   limits: shape({
     attempts: count,
     timeout: duration,

@@ -108,7 +108,7 @@ describe('tvk init', () => {
       const answers = [
         'Síndico IA', '2', 'docs/arquitetura.md', 'n', '1,3', '', '', // name to checks, no setup
         'n', '', 'nao existe', 'main', 'feat/x', 'tarefa/{feature}', 's', // Git
-        '1', 's', 'haiku', 'sonnet', '0', '4', '45m', '7.5', // agent, models and limits
+        '1', 's', 'haiku', 'sonnet', 'opus', 'gemini-4-carbon', '', '', 'high', '0', '4', '45m', '7.5', // agent, models and limits
         '10m', '3', '1h', // failure and quota
         '', 'STRIPE_KEY', '', 'infra', '', 'vercel', '', // protection
         's',
@@ -116,6 +116,7 @@ describe('tvk init', () => {
       const { code, output } = project.vik(['init', '--full'], answers);
       assert.equal(code, 0, output);
       assert.match(output, /architecture: arquivo não encontrado: docs\/arquitetura\.md/);
+      assert.match(output, /providers\.agy\.implement\.model: o modelo "opus" não existe no Antigravity CLI/);
       const { projectId, ...config } = project.config();
       assert.deepEqual(config, {
         version: 1,
@@ -130,6 +131,7 @@ describe('tvk init', () => {
         provider: 'claude',
         fallback: true,
         models: { implement: 'haiku', review: 'sonnet' },
+        providers: { agy: { implement: { model: 'gemini-4-carbon' }, review: { model: 'gemini-4-neon', effort: 'high' } } },
         limits: { attempts: 4, timeout: '45m', maxCostUsd: 7.5 },
         onFailure: { countdown: '10m', maxFailedInRow: 3 },
         onQuota: { maxWait: '1h' },
@@ -267,6 +269,20 @@ describe('tvk config', () => {
       const checks = position(project.vik(['config'], ['']).output, 'Checagens');
       project.vik(['config'], [checks, '1,2,3,4', '', '']);
       assert.deepEqual(names(project.config()), ['lint', 'testes', 'build', 'typecheck']);
+    }));
+  it('modelos e esforço do agy: recusa nome do Claude e limpa esforço ao voltar ao padrão', () =>
+    withProject(CONFIGURED, (project) => {
+      const list = project.vik(['config'], ['']).output;
+      const model = position(list, 'Agy que implementa');
+      const effort = position(list, 'Esforço agy \\(revisão\\)');
+      const { code, output } = project.vik(['config'], [model, 'sonnet', 'gemini-4-carbon', effort, 'high', '']);
+      assert.equal(code, 0, output);
+      assert.match(output, /providers\.agy\.implement\.model: o modelo "sonnet" não existe no Antigravity CLI/);
+      assert.match(output, /Esforço agy \(impl\.\)\s+Padrão do modelo/);
+      assert.deepEqual(project.config().providers, { agy: { implement: { model: 'gemini-4-carbon' }, review: { effort: 'high' } } });
+      project.vik(['config'], [effort, '1', '']);
+      assert.deepEqual(project.config().providers, { agy: { implement: { model: 'gemini-4-carbon' } } });
+      parseConfig(project.read('torvik.config.json'));
     }));
   it('sem configuração, aponta o init', () =>
     withProject(NEXT, (project) => assert.match(project.vik(['config']).output, /Crie com `tvk init`/)));

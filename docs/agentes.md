@@ -41,7 +41,7 @@ Ligue para um agente assumir quando o outro ficar sem cota ou sair do ar:
 "fallback": true
 ```
 
-Para uma execução só: `tvk run --fallback`. Vale nos dois sentidos: o de `provider` é o preferido, e o outro é o reserva. Os dois precisam estar instalados e com login, e o `tvk doctor` confere ambos.
+Para uma execução só: `tvk run --fallback`, ou "Agente reserva" no menu `tvk`. Vale nos dois sentidos: o de `provider` é o preferido, e o outro é o reserva. Os dois precisam estar instalados e com login, e o `tvk doctor` confere ambos.
 
 | Situação | O que acontece |
 |---|---|
@@ -62,7 +62,7 @@ A troca não conta como tentativa, e o log diz quem está trabalhando. Ela não 
 | Implementa | `sonnet` | `gemini-4-neon`, esforço `medium` |
 | Revisa | `opus` | `gemini-4-neon`, esforço `xhigh` |
 
-Para mudar, use `providers`. O que faltar usa o padrão:
+Para mudar, use `tvk config` (ou `tvk init`), ou edite `providers` no `torvik.config.json`. O que faltar usa o padrão:
 
 ```json
 "providers": {

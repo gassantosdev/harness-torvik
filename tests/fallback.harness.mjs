@@ -45,6 +45,17 @@ describe('agentes da execução', () => {
     const models = read({ fallback: true }, { RALPH_MODEL: 'opus', RALPH_EFFORT: 'max' }).map(({ env }) => `${env.RALPH_MODEL} ${env.RALPH_EFFORT}`);
     assert.deepEqual(models, ['opus max', 'gemini-4-neon medium']);
   });
+  it('o reserva usa os modelos e esforços definidos em providers', () => {
+    const providers = { agy: { implement: { model: 'gemini-4-carbon' }, review: { model: 'gemini-4-neon', effort: 'high' } } };
+    const [, reserve] = read({ fallback: true, providers });
+    assert.deepEqual(reserve.env, {
+      RALPH_PROVIDER: 'agy',
+      RALPH_MODEL: 'gemini-4-carbon',
+      RALPH_REVIEW_MODEL: 'gemini-4-neon',
+      RALPH_EFFORT: '',
+      RALPH_REVIEW_EFFORT: 'high',
+    });
+  });
 });
 
 describe('troca automática', () => {

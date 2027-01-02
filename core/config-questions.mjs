@@ -1,12 +1,14 @@
 // The questions about torvik.config.json. `tvk init` asks them in order and
 // `tvk config` changes one at a time.
 import { architecturesOf } from './architectures.mjs';
+import { EFFORTS } from './config-schema.mjs';
 import { DEFAULTS, readErrors } from './config.mjs';
 import { PROVIDERS } from './providers/index.mjs';
 import { explain } from './question-help.mjs';
 import { isYes, isYesNo } from './terminal.mjs';
 
 const NONE = '-';
+const EFFORT_OPTIONS = [[null, 'Padrão do modelo'], ...EFFORTS.map((name) => [name, name])];
 const list = new Intl.ListFormat('pt-BR');
 export const PRESETS = [
   ['nestjs', 'NestJS'],
@@ -20,15 +22,30 @@ const presetsFor = (_, { isEmpty } = {}) => PRESETS.filter(([preset]) => !isEmpt
 /** The value at ['git', 'base'], or undefined. */
 export const valueAt = (config, where) => where.reduce((value, name) => value?.[name], config);
 
-/** A copy with one value changed. The rest stays as it was, in the same order. */
+/** A copy with one value changed. Undefined removes the key and any empty parent. */
 export function withValue(config, [name, ...rest], value) {
-  return { ...config, [name]: rest.length > 0 ? withValue(config[name] ?? {}, rest, value) : value };
+  if (rest.length === 0) {
+    if (value === undefined) {
+      const { [name]: _, ...others } = config;
+      return others;
+    }
+    return { ...config, [name]: value };
+  }
+  const nested = withValue(config[name] ?? {}, rest, value);
+  if (value === undefined && Object.keys(nested).length === 0) {
+    const { [name]: _, ...others } = config;
+    return others;
+  }
+  return { ...config, [name]: nested };
 }
 
+const setAnswer = (config, { where, omitNull }, value) =>
+  withValue(config, where, omitNull && value === null ? undefined : value);
+
 /** The errors that the change itself brings: an old one must not block another answer. */
-function errorsAfter(config, where, value) {
+function errorsAfter(config, question, value) {
   const before = readErrors(config);
-  return readErrors(withValue(config, where, value)).filter((error) => !before.includes(error));
+  return readErrors(setAnswer(config, question, value)).filter((error) => !before.includes(error));
 }
 
 const describeCheck = ({ name, run, when, paths }) =>
@@ -121,6 +138,12 @@ function suggestRoadmap({ roadmap, roadmapCandidates }, config) {
   return roadmap ?? (isLocalOnly(config) ? '.harness/specs/roadmap.md' : undefined);
 }
 
+const agyEffortDefault = (role) => (config) => {
+  const usual = PROVIDERS.agy.defaults[role];
+  const model = valueAt(config, ['providers', 'agy', role, 'model']) ?? usual.model;
+  return model === usual.model ? usual.effort : null;
+};
+
 /**
  * `suggest` receives what was detected and the answers so far. It returns null
  * when only the user knows, and undefined when the default is good.
@@ -163,6 +186,10 @@ export const QUESTIONS = [
   { where: ['fallback'], name: 'Agente reserva', label: 'O outro agente continua quando este parar?', kind: 'yesNo' },
   { where: ['models', 'implement'], name: 'Claude que implementa', label: 'Modelo do Claude Code que implementa', kind: 'text' },
   { where: ['models', 'review'], name: 'Claude que revisa', label: 'Modelo do Claude Code que revisa', kind: 'text' },
+  { where: ['providers', 'agy', 'implement', 'model'], name: 'Agy que implementa', label: 'Modelo do Antigravity CLI que implementa', kind: 'text', defaultValue: PROVIDERS.agy.defaults.implement.model },
+  { where: ['providers', 'agy', 'implement', 'effort'], name: 'Esforço agy (impl.)', label: 'Esforço do Antigravity CLI ao implementar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: agyEffortDefault('implement') },
+  { where: ['providers', 'agy', 'review', 'model'], name: 'Agy que revisa', label: 'Modelo do Antigravity CLI que revisa', kind: 'text', defaultValue: PROVIDERS.agy.defaults.review.model },
+  { where: ['providers', 'agy', 'review', 'effort'], name: 'Esforço agy (revisão)', label: 'Esforço do Antigravity CLI ao revisar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: agyEffortDefault('review') },
   { where: ['limits', 'attempts'], name: 'Tentativas por fase', label: 'Tentativas por fase', kind: 'text', parse: Number },
   { where: ['limits', 'timeout'], name: 'Limite de cada sessão', label: 'Limite de cada sessão (ex.: 30m, 1h)', kind: 'text' },
   { where: ['limits', 'maxCostUsd'], name: 'Teto de custo (US$)', label: 'Teto de custo de cada execução, em US$', kind: 'optional', parse: Number },
@@ -175,7 +202,9 @@ export const QUESTIONS = [
   { where: ['protect', 'commands'], name: 'Comandos proibidos', label: 'Comandos que o agente não pode rodar', kind: 'lines' },
 ];
 
-const currentOf = ({ where }, config) => valueAt(config, where) ?? valueAt(DEFAULTS, where);
+const defaultOf = ({ where, defaultValue }, config) =>
+  defaultValue !== undefined ? (typeof defaultValue === 'function' ? defaultValue(config) : defaultValue) : valueAt(DEFAULTS, where);
+const currentOf = (question, config) => valueAt(config, question.where) ?? defaultOf(question, config);
 
 export const suggestionOf = ({ suggest }, detected, config) => suggest?.(detected, config);
 
@@ -193,7 +222,7 @@ export async function askQuestion(ask, question, config, detected, suggestion) {
   const isList = ['lines', 'checks'].includes(kind);
   const usual = suggestion === null ? null : (suggestion ?? currentOf(question, config));
   const current = valueAt(config, where) ?? usual ?? (isList ? [] : null);
-  const check = (value) => errorsAfter(config, where, value)[0] ?? true;
+  const check = (value) => errorsAfter(config, question, value)[0] ?? true;
   console.log(['', label, ...explain(question), note?.(detected)].filter((line) => typeof line === 'string').join('\n'));
   const value = await KINDS[kind]({
     ...rest,
@@ -203,5 +232,5 @@ export async function askQuestion(ask, question, config, detected, suggestion) {
     detected: detected.checks,
     options: options?.(config, detected),
   });
-  return withValue(config, where, value);
+  return setAnswer(config, question, value);
 }

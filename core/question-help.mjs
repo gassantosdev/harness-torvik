@@ -62,6 +62,26 @@ const HELP = {
     'opus, sonnet ou o nome completo de um modelo.',
     'opus, para a revisão ser mais exigente.',
   ],
+  'providers.agy.implement.model': [
+    'escreve o código quando o Antigravity CLI roda (principal ou\n    reserva).',
+    'gemini-4-neon. Rode `agy models` para ver os disponíveis.',
+    'gemini-4-neon.',
+  ],
+  'providers.agy.implement.effort': [
+    'controla quanto o Antigravity CLI raciocina ao implementar.',
+    'low, medium, high, xhigh ou max.',
+    'medium no gemini-4-neon, ou padrão do modelo em outros.',
+  ],
+  'providers.agy.review.model': [
+    'confere cada fase e pode reprová-la quando o Antigravity CLI roda.',
+    'gemini-4-neon. Rode `agy models` para ver os disponíveis.',
+    'gemini-4-neon.',
+  ],
+  'providers.agy.review.effort': [
+    'controla quanto o Antigravity CLI raciocina ao revisar cada fase.',
+    'xhigh, high ou padrão do modelo.',
+    'xhigh no gemini-4-neon, para a revisão ser mais exigente.',
+  ],
   'limits.attempts': [
     'é quantas vezes o agente tenta entregar uma fase antes de ela falhar.',
     'com 3, a fase falha depois da terceira reprovação.',

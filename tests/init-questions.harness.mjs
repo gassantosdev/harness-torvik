@@ -152,7 +152,7 @@ describe('explicação de cada pergunta', () => {
   it('é a mesma no --full e no tvk config', () => {
     const answers = [
       '', '', '', 'n', '', '', '', '', // name to the lists of the environment
-      ...Array(20).fill(''),
+      ...Array(QUESTIONS.length).fill(''),
     ];
     init(NEXT, answers, ({ output }) => {
       assert.deepEqual(askedIn(output), QUESTIONS.map(({ name }) => name), output);
@@ -201,6 +201,16 @@ describe('resumo', () => {
       assert.equal(after['Você respondeu']['Tentativas por fase'], '5');
       assert.ok(!('Tentativas por fase' in after['Padrão']));
       assert.deepEqual(project.config().limits, { attempts: 5 });
+    }));
+
+  it('trocar o modelo do agy no resumo atualiza o esforço padrão exibido', () =>
+    init(KNOWN, ['', numberOf('Agy que implementa'), 'gemini-4-carbon', '', 'n'], ({ code, output, project }) => {
+      assert.equal(code, 0, output);
+      const [before, after] = summariesIn(output);
+      assert.equal(before['Padrão']['Esforço agy (impl.)'], 'medium');
+      assert.equal(after['Você respondeu']['Agy que implementa'], 'gemini-4-carbon');
+      assert.equal(after['Padrão']['Esforço agy (impl.)'], 'Padrão do modelo');
+      assert.deepEqual(project.config().providers, { agy: { implement: { model: 'gemini-4-carbon' } } });
     }));
 
   it('trocar o tipo pergunta de novo a arquitetura que era do outro', () =>

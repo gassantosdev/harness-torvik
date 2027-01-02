@@ -251,7 +251,8 @@ describe('--provider e menu', () => {
     }));
   it('no menu, trocar o agente troca os modelos sugeridos', () =>
     withRepository(phases(), (repository) => {
-      const output = repository.menu([DOC, 'a', 'agy', '', '', '', '', '', '', '', '1', 'n', ''].join('\n')).output;
+      const output = repository.menu([DOC, 'a', 'agy', 's', '', '', '', '', '', '', '', '1', 'n', ''].join('\n')).output;
+      assert.match(output, /Agente reserva +s/);
       assert.match(output, /Modelo que implementa \[gemini-4-neon\]/);
       assert.ok(!existsSync(path.join(repository.dir, '.ralph/options.json')));
     }));
