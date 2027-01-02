@@ -4,7 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { CONFIG, createRepository, ROOT } from './support.mjs';
 
-const LIMIT_MS = 40_000;
+/** Only ends a wait that will never finish: the whole suite at once is slow. */
+const LIMIT_MS = 90_000;
 
 export async function until(check, what) {
   const limit = Date.now() + LIMIT_MS;

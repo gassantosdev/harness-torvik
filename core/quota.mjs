@@ -8,6 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { markBack } from './agent-choice.mjs';
 import { loadConfig, toMs } from './config.mjs';
 import { dateOf, timeOf } from './messages.mjs';
 import { notify } from './notifications.mjs';
@@ -33,6 +34,11 @@ const weeklyError = ({ until }) =>
   new Error(`limite semanal atingido.${until ? ` A cota volta em ${dateOf(until)}.` : ''} Está tudo salvo: rode de novo depois disso.`);
 
 async function recover(stream, model) {
+  await waitForQuota(stream, model);
+  markBack(providerOf().id);
+}
+
+async function waitForQuota(stream, model) {
   const { readSession, probe } = providerOf();
   const { maxWait } = loadConfig().onQuota;
   const limit = Date.now() + toMs(maxWait);

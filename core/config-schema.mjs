@@ -128,6 +128,7 @@ const FIELDS = {
   setup: listOf(line),
   checks: checksRule,
   provider: oneOf(...providerNames),
+  fallback: flag,
   models: shape({ implement: word, review: word }),
   providers: shape(Object.fromEntries(providerNames.map((name) => [name, rolesRule]))),
   limits: shape({

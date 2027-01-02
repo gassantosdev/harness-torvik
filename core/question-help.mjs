@@ -47,6 +47,11 @@ const HELP = {
     'com agy, os modelos vêm de providers.agy, no torvik.config.json.',
     'o que você já usa e em que tem cota.',
   ],
+  fallback: [
+    'sem cota, ou com o serviço fora do ar, a fase segue com o outro\n    agente em vez de esperar ou parar.',
+    'o Claude Code fica sem cota, e o Antigravity CLI continua.',
+    'sim, se você tem os dois instalados e com login.',
+  ],
   'models.implement': [
     'escreve o código. Os maiores gastam mais. Só vale no Claude Code.',
     'sonnet, opus ou o nome completo de um modelo.',

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { reportSettings } from './applied-settings.mjs';
 import { readArchitecture } from './architectures.mjs';
-import { loadConfig, toEnvironment } from './config.mjs';
+import { agentsOf, loadConfig, toEnvironment } from './config.mjs';
 import { detectProject } from './detect.mjs';
 import { findRemote } from './local-env.mjs';
 import { blocker, checkDocker, checkDocuments, checkExample, checkGithub, note, printFindings, usesDocker } from './pending.mjs';
@@ -25,8 +25,8 @@ const readJson = (file) => {
 const succeeds = (command, args, root) => spawnSync(command, args, { cwd: root, stdio: 'ignore' }).status === 0;
 const hasTool = (tool) => succeeds('bash', ['-c', 'command -v "$1"', 'bash', tool]);
 
-function checkTools({ config, provider }) {
-  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', provider.binary(), ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
+function checkTools({ config, providers }) {
+  const needed = ['git', 'bash', 'jq', 'timeout', 'sha256sum', 'npm', ...new Set(providers.map(({ binary }) => binary())), ...(config.git.openPr ? ['gh'] : []), ...(usesDocker(config) ? ['docker'] : [])];
   return needed
     .filter((tool) => !hasTool(tool))
     .map((tool) => blocker(`Ferramenta ausente: ${tool}. Instale antes de rodar.`));
@@ -40,14 +40,14 @@ function checkGit({ root, config }) {
   return [];
 }
 
-function checkCommands({ root, config, provider }) {
+function checkCommands({ root, config, providers }) {
   const { scripts = {} } = readJson(path.join(root, 'package.json')) ?? {};
   return config.checks.flatMap(({ name, run }) => {
     const missing = [...run.matchAll(/(?:^|&&|;)\s*npm (?:run ([\w:.-]+)|(test)\b)/g)]
       .map(([, script, test]) => script ?? test)
       .filter((script) => !scripts[script]);
     return [
-      ...provider.refusals(run, { root, protect: config.protect }).map((text) => blocker(`A checagem ${name} é um comando negado ${text}`)),
+      ...providers.flatMap(({ refusals }) => refusals(run, { root, protect: config.protect })).map((text) => blocker(`A checagem ${name} é um comando negado ${text}`)),
       ...missing.map((script) => blocker(`A checagem ${name} usa o script ${script}, que não existe no package.json.`)),
     ];
   });
@@ -75,7 +75,7 @@ function checkEnvironment({ root, config, detected }) {
   ];
 }
 
-const checkProvider = ({ root, config, provider }) => provider.diagnose({ root, config }).map(note);
+const checkProvider = ({ root, config, providers }) => providers.flatMap(({ diagnose: check }) => check({ root, config })).map(note);
 
 function checkArchitecture({ root, config }) {
   try {
@@ -122,14 +122,15 @@ function runCheck(check, context) {
 /** What this run will use: the options of the command win over the file. */
 function contextOf(root, { document, openPr = false, env = {} }) {
   const config = loadConfig(root);
-  const settings = toEnvironment(config, { ...process.env, ...env });
+  const variables = { ...process.env, ...env };
+  const settings = toEnvironment(config, variables);
   const git = {
     ...config.git,
     base: settings.RALPH_BASE_BRANCH,
     branch: settings.RALPH_BRANCH_FORMAT,
     openPr: openPr || settings.RALPH_OPEN_PR === '1',
   };
-  return { root, config: { ...config, git }, provider: providerOf(settings.RALPH_PROVIDER), detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
+  return { root, config: { ...config, git }, providers: agentsOf(config, variables).map(({ id }) => providerOf(id)), detected: detectProject(root), document: document ?? settings.RALPH_ROADMAP, hasTool };
 }
 
 /** From the root of the project. `options` are the ones of the run, when there is one. */

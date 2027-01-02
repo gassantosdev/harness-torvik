@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { findErrors } from './config-schema.mjs';
-import { DEFAULT_PROVIDER, providerOf } from './providers/index.mjs';
+import { DEFAULT_PROVIDER, providerOf, PROVIDERS } from './providers/index.mjs';
 
 export const CONFIG_FILE = 'torvik.config.json';
 const VERSION = 1;
@@ -23,6 +23,8 @@ export const DEFAULTS = {
   git: { base: 'main', branch: 'feat/{feature}', openPr: false, visible: true },
   setup: [],
   provider: DEFAULT_PROVIDER,
+  // The other agent goes on when this one has no quota or is down.
+  fallback: false,
   // Only of Claude Code, as before there was a choice. `providers` is for any of them.
   models: { implement: 'sonnet', review: 'opus' },
   providers: {},
@@ -115,6 +117,7 @@ export function toEnvironment(config, env = process.env) {
     RALPH_OPEN_PR: config.git.openPr ? '1' : '0',
     RALPH_MAX_ATTEMPTS: String(config.limits.attempts),
     RALPH_TIMEOUT: config.limits.timeout,
+    RALPH_FALLBACK: config.fallback ? '1' : '0',
     RALPH_MAX_COST: String(config.limits.maxCostUsd ?? ''),
   };
   // An empty cost is a choice: no limit.
@@ -124,6 +127,19 @@ export function toEnvironment(config, env = process.env) {
     RALPH_PROVIDER: provider.id,
     ...modelsOf(config, provider, env),
   };
+}
+
+/** The agents of the run, the preferred one first, each with the variables it needs. */
+export function agentsOf(config, env = process.env) {
+  const settings = toEnvironment(config, env);
+  const main = settings.RALPH_PROVIDER;
+  const others = settings.RALPH_FALLBACK === '1' ? Object.keys(PROVIDERS).filter((id) => id !== main) : [];
+  const describe = (id, { RALPH_PROVIDER, RALPH_MODEL, RALPH_REVIEW_MODEL, RALPH_EFFORT, RALPH_REVIEW_EFFORT }) => {
+    const { label, hasCost, signature, binary } = providerOf(id);
+    return { id, label, hasCost, signature, binary: binary(), env: { RALPH_PROVIDER, RALPH_MODEL, RALPH_REVIEW_MODEL, RALPH_EFFORT, RALPH_REVIEW_EFFORT } };
+  };
+  // The models in the shell are of the main one.
+  return [describe(main, settings), ...others.map((id) => describe(id, toEnvironment(config, { RALPH_PROVIDER: id })))];
 }
 
 /** Loads the file of the current project into the environment of this process. */

@@ -8,6 +8,7 @@ export const COMMANDS = [
   ['tvk refine [pedido] [--provider claude|agy]', 'Abre o agente para escrever com você o roadmap e as fases'],
   ['tvk run [arquivo] [--pr]', 'Roda o roadmap, ou um documento de fases, em segundo plano e abre o painel'],
   ['tvk run --provider claude|agy', 'Escolhe o agente desta execução: Claude Code ou Antigravity CLI. Sem isto, vale o do projeto'],
+  ['tvk run --fallback', 'Igual, mas o outro agente continua se este ficar sem cota ou fora do ar'],
   ['tvk run --restart', 'Igual, mas recomeça a fase interrompida em vez de continuar dela'],
   ['tvk watch', 'Abre o painel da execução deste projeto. Fora de um projeto, lista todas'],
   ['tvk ps', 'Lista o que está rodando em todos os projetos'],

@@ -160,6 +160,7 @@ export const QUESTIONS = [
   { where: ['git', 'branch'], name: 'Formato da branch', label: 'Formato da branch de cada funcionalidade', kind: 'text' },
   { where: ['git', 'openPr'], name: 'Abrir PR', label: 'Fazer push e abrir PR no fim?', kind: 'yesNo' },
   { where: ['provider'], name: 'Agente', label: 'Qual agente executa as fases?', kind: 'choice', options: () => Object.values(PROVIDERS).map(({ id, label }) => [id, label]) },
+  { where: ['fallback'], name: 'Agente reserva', label: 'O outro agente continua quando este parar?', kind: 'yesNo' },
   { where: ['models', 'implement'], name: 'Claude que implementa', label: 'Modelo do Claude Code que implementa', kind: 'text' },
   { where: ['models', 'review'], name: 'Claude que revisa', label: 'Modelo do Claude Code que revisa', kind: 'text' },
   { where: ['limits', 'attempts'], name: 'Tentativas por fase', label: 'Tentativas por fase', kind: 'text', parse: Number },
