@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { openDatabase } from '../core/database.mjs';
+import { returnText } from '../core/frame.mjs';
 import { readSession } from '../core/providers/claude.mjs';
 import { phases } from './loop-support.mjs';
 import { CONFIG, createRepository, ROOT, withRepository } from './support.mjs';
@@ -116,6 +117,11 @@ describe('espera pela cota', () => {
       assert.match(output, /além da espera máxima de 1h \(onQuota\.maxWait\)/);
     }));
 
+  it('a volta em outro dia leva a data', () => {
+    const at = (day, hour) => new Date(2027, 0, day, hour, 13).getTime();
+    assert.equal(returnText(at(1, 23), at(1, 22)), 'às 23:13');
+    assert.equal(returnText(at(2, 0), at(1, 23)), 'em 02/01 às 00:13');
+  });
   it('o painel e o ps mostram a espera, e o stop funciona durante ela', async () => {
     const repository = createRepository(phases());
     try {
@@ -123,7 +129,7 @@ describe('espera pela cota', () => {
       assert.equal(repository.vik(['run', '.harness/phases.md'], env).code, 0);
       for (let i = 0; i < 150 && !repository.vik(['ps']).output.includes('esperando cota'); i += 1) await sleep(100);
       assert.match(repository.vik(['ps']).output, /esperando cota/);
-      assert.match(repository.panel(), /⏳ Sem cota\. Continua às \d\d:\d\d \(faltam (01:00|00:59):\d\d\)/);
+      assert.match(repository.panel(), /⏳ Sem cota\. Continua (em \d\d\/\d\d )?às \d\d:\d\d \(faltam (01:00|00:59):\d\d\)/);
       const { code, output } = repository.vik(['stop']);
       assert.equal(code, 0, output);
       assert.match(repository.vik(['watch']).output, /parado pelo usuário/);

@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { costTable, money, tokensText } from './costs.mjs';
 import { isRoadmap } from './document.mjs';
+import { dateOf, timeOf } from './messages.mjs';
 import { attemptLimit, percentOf, readIfExists, streamOf } from './progress.mjs';
 
 const VERSION = '1.0.0';
@@ -38,6 +39,10 @@ function clockOf(ms) {
   const isToday = date.toDateString() === new Date().toDateString();
   return isToday ? time : `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${time.slice(0, 5)}`;
 }
+
+/** Near midnight the quota comes back on another day. */
+export const returnText = (until, now) =>
+  new Date(until).toDateString() === new Date(now).toDateString() ? `às ${timeOf(until)}` : `em ${dateOf(until)}`;
 
 function describe(tool, input = {}) {
   const file = input.file_path ?? input.notebook_path;
@@ -106,7 +111,7 @@ const failureLines = (failures) =>
 
 function statusText({ waitingUntil }, { question, isPaused, step, attempt, now }, { action }, log) {
   if (question) return questionText(question);
-  if (waitingUntil) return `⏳ Sem cota. Continua às ${clockOf(waitingUntil).slice(0, -3)} (faltam ${duration(waitingUntil - now)}).`;
+  if (waitingUntil) return `⏳ Sem cota. Continua ${returnText(waitingUntil, now)} (faltam ${duration(waitingUntil - now)}).`;
   if (isPaused) return 'Pausado. Aperte [p] para continuar.';
   // Installing libs or running the setup: the log says which.
   if (!attempt) return `Preparando: ${log.split('\n').at(-1).replace(/^\[\w+\] /, '')}`;
