@@ -204,12 +204,12 @@ describe('resumo', () => {
     }));
 
   it('trocar o modelo do agy no resumo atualiza o esforço padrão exibido', () =>
-    init(KNOWN, ['', numberOf('Agy que implementa'), 'gemini-4-carbon', '', 'n'], ({ code, output, project }) => {
+    init(KNOWN, ['', numberOf('Agy: implementa'), 'gemini-4-carbon', '', 'n'], ({ code, output, project }) => {
       assert.equal(code, 0, output);
       const [before, after] = summariesIn(output);
-      assert.equal(before['Padrão']['Esforço agy (impl.)'], 'medium');
-      assert.equal(after['Você respondeu']['Agy que implementa'], 'gemini-4-carbon');
-      assert.equal(after['Padrão']['Esforço agy (impl.)'], 'Padrão do modelo');
+      assert.equal(before['Padrão']['Agy: esforço (impl.)'], 'medium');
+      assert.equal(after['Você respondeu']['Agy: implementa'], 'gemini-4-carbon');
+      assert.equal(after['Padrão']['Agy: esforço (impl.)'], 'Padrão do modelo');
       assert.deepEqual(project.config().providers, { agy: { implement: { model: 'gemini-4-carbon' } } });
     }));
 

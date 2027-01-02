@@ -138,10 +138,13 @@ function suggestRoadmap({ roadmap, roadmapCandidates }, config) {
   return roadmap ?? (isLocalOnly(config) ? '.harness/specs/roadmap.md' : undefined);
 }
 
-const agyEffortDefault = (role) => (config) => {
-  const usual = PROVIDERS.agy.defaults[role];
-  const model = valueAt(config, ['providers', 'agy', role, 'model']) ?? usual.model;
-  return model === usual.model ? usual.effort : null;
+const effortDefault = (providerId, role) => (config) => {
+  const usual = PROVIDERS[providerId].defaults[role];
+  const model =
+    valueAt(config, ['providers', providerId, role, 'model']) ??
+    (providerId === 'claude' ? valueAt(config, ['models', role]) : undefined) ??
+    usual.model;
+  return (model === usual.model && usual.effort) || null;
 };
 
 /**
@@ -184,12 +187,14 @@ export const QUESTIONS = [
   { where: ['git', 'openPr'], name: 'Abrir PR', label: 'Fazer push e abrir PR no fim?', kind: 'yesNo' },
   { where: ['provider'], name: 'Agente', label: 'Qual agente executa as fases?', kind: 'choice', options: () => Object.values(PROVIDERS).map(({ id, label }) => [id, label]) },
   { where: ['fallback'], name: 'Agente reserva', label: 'O outro agente continua quando este parar?', kind: 'yesNo' },
-  { where: ['models', 'implement'], name: 'Claude que implementa', label: 'Modelo do Claude Code que implementa', kind: 'text' },
-  { where: ['models', 'review'], name: 'Claude que revisa', label: 'Modelo do Claude Code que revisa', kind: 'text' },
-  { where: ['providers', 'agy', 'implement', 'model'], name: 'Agy que implementa', label: 'Modelo do Antigravity CLI que implementa', kind: 'text', defaultValue: PROVIDERS.agy.defaults.implement.model },
-  { where: ['providers', 'agy', 'implement', 'effort'], name: 'Esforço agy (impl.)', label: 'Esforço do Antigravity CLI ao implementar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: agyEffortDefault('implement') },
-  { where: ['providers', 'agy', 'review', 'model'], name: 'Agy que revisa', label: 'Modelo do Antigravity CLI que revisa', kind: 'text', defaultValue: PROVIDERS.agy.defaults.review.model },
-  { where: ['providers', 'agy', 'review', 'effort'], name: 'Esforço agy (revisão)', label: 'Esforço do Antigravity CLI ao revisar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: agyEffortDefault('review') },
+  { where: ['models', 'implement'], name: 'Claude: implementa', label: 'Modelo do Claude Code que implementa', kind: 'text' },
+  { where: ['models', 'review'], name: 'Claude: revisa', label: 'Modelo do Claude Code que revisa', kind: 'text' },
+  { where: ['providers', 'claude', 'implement', 'effort'], name: 'Claude: esforço (impl.)', label: 'Esforço do Claude Code ao implementar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: effortDefault('claude', 'implement') },
+  { where: ['providers', 'claude', 'review', 'effort'], name: 'Claude: esforço (rev.)', label: 'Esforço do Claude Code ao revisar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: effortDefault('claude', 'review') },
+  { where: ['providers', 'agy', 'implement', 'model'], name: 'Agy: implementa', label: 'Modelo do Antigravity CLI que implementa', kind: 'text', defaultValue: PROVIDERS.agy.defaults.implement.model },
+  { where: ['providers', 'agy', 'review', 'model'], name: 'Agy: revisa', label: 'Modelo do Antigravity CLI que revisa', kind: 'text', defaultValue: PROVIDERS.agy.defaults.review.model },
+  { where: ['providers', 'agy', 'implement', 'effort'], name: 'Agy: esforço (impl.)', label: 'Esforço do Antigravity CLI ao implementar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: effortDefault('agy', 'implement') },
+  { where: ['providers', 'agy', 'review', 'effort'], name: 'Agy: esforço (rev.)', label: 'Esforço do Antigravity CLI ao revisar', kind: 'choice', options: () => EFFORT_OPTIONS, omitNull: true, defaultValue: effortDefault('agy', 'review') },
   { where: ['limits', 'attempts'], name: 'Tentativas por fase', label: 'Tentativas por fase', kind: 'text', parse: Number },
   { where: ['limits', 'timeout'], name: 'Limite de cada sessão', label: 'Limite de cada sessão (ex.: 30m, 1h)', kind: 'text' },
   { where: ['limits', 'maxCostUsd'], name: 'Teto de custo (US$)', label: 'Teto de custo de cada execução, em US$', kind: 'optional', parse: Number },

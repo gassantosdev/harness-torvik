@@ -62,6 +62,16 @@ const HELP = {
     'opus, sonnet ou o nome completo de um modelo.',
     'opus, para a revisão ser mais exigente.',
   ],
+  'providers.claude.implement.effort': [
+    'controla quanto o Claude Code raciocina ao implementar.',
+    'low, medium, high, xhigh ou max.',
+    'padrão do modelo, ou high para fases mais complexas.',
+  ],
+  'providers.claude.review.effort': [
+    'controla quanto o Claude Code raciocina ao revisar cada fase.',
+    'high, max ou padrão do modelo.',
+    'padrão do modelo, ou high para uma revisão mais exigente.',
+  ],
   'providers.agy.implement.model': [
     'escreve o código quando o Antigravity CLI roda (principal ou\n    reserva).',
     'gemini-4-neon. Rode `agy models` para ver os disponíveis.',

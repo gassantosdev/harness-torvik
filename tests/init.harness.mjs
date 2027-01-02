@@ -108,7 +108,7 @@ describe('tvk init', () => {
       const answers = [
         'Síndico IA', '2', 'docs/arquitetura.md', 'n', '1,3', '', '', // name to checks, no setup
         'n', '', 'nao existe', 'main', 'feat/x', 'tarefa/{feature}', 's', // Git
-        '1', 's', 'haiku', 'sonnet', 'opus', 'gemini-4-carbon', '', '', 'high', '0', '4', '45m', '7.5', // agent, models and limits
+        '1', 's', 'haiku', 'sonnet', '', 'high', 'opus', 'gemini-4-carbon', '', '', 'high', '0', '4', '45m', '7.5', // agent, models and limits
         '10m', '3', '1h', // failure and quota
         '', 'STRIPE_KEY', '', 'infra', '', 'vercel', '', // protection
         's',
@@ -131,7 +131,10 @@ describe('tvk init', () => {
         provider: 'claude',
         fallback: true,
         models: { implement: 'haiku', review: 'sonnet' },
-        providers: { agy: { implement: { model: 'gemini-4-carbon' }, review: { model: 'gemini-4-neon', effort: 'high' } } },
+        providers: {
+          claude: { review: { effort: 'high' } },
+          agy: { implement: { model: 'gemini-4-carbon' }, review: { model: 'gemini-4-neon', effort: 'high' } },
+        },
         limits: { attempts: 4, timeout: '45m', maxCostUsd: 7.5 },
         onFailure: { countdown: '10m', maxFailedInRow: 3 },
         onQuota: { maxWait: '1h' },
@@ -270,17 +273,21 @@ describe('tvk config', () => {
       project.vik(['config'], [checks, '1,2,3,4', '', '']);
       assert.deepEqual(names(project.config()), ['lint', 'testes', 'build', 'typecheck']);
     }));
-  it('modelos e esforço do agy: recusa nome do Claude e limpa esforço ao voltar ao padrão', () =>
+  it('modelos e esforço dos agentes: recusa nome inválido e limpa esforço ao voltar ao padrão', () =>
     withProject(CONFIGURED, (project) => {
       const list = project.vik(['config'], ['']).output;
-      const model = position(list, 'Agy que implementa');
-      const effort = position(list, 'Esforço agy \\(revisão\\)');
-      const { code, output } = project.vik(['config'], [model, 'sonnet', 'gemini-4-carbon', effort, 'high', '']);
+      const claudeEffort = position(list, 'Claude: esforço \\(rev\\.\\)');
+      const agyModel = position(list, 'Agy: implementa');
+      const agyEffort = position(list, 'Agy: esforço \\(rev\\.\\)');
+      const { code, output } = project.vik(['config'], [claudeEffort, 'high', agyModel, 'sonnet', 'gemini-4-carbon', agyEffort, 'high', '']);
       assert.equal(code, 0, output);
       assert.match(output, /providers\.agy\.implement\.model: o modelo "sonnet" não existe no Antigravity CLI/);
-      assert.match(output, /Esforço agy \(impl\.\)\s+Padrão do modelo/);
-      assert.deepEqual(project.config().providers, { agy: { implement: { model: 'gemini-4-carbon' }, review: { effort: 'high' } } });
-      project.vik(['config'], [effort, '1', '']);
+      assert.match(output, /Agy: esforço \(impl\.\)\s+Padrão do modelo/);
+      assert.deepEqual(project.config().providers, {
+        claude: { review: { effort: 'high' } },
+        agy: { implement: { model: 'gemini-4-carbon' }, review: { effort: 'high' } },
+      });
+      project.vik(['config'], [claudeEffort, '1', agyEffort, '1', '']);
       assert.deepEqual(project.config().providers, { agy: { implement: { model: 'gemini-4-carbon' } } });
       parseConfig(project.read('torvik.config.json'));
     }));
